@@ -1,0 +1,62 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "MedReminder: jalankan server",
+      "detail": "Server + website di http://localhost:3000 (berhenti dengan Ctrl+C)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/MedReminder.Server", "--launch-profile", "http"],
+      "isBackground": true,
+      "problemMatcher": "$msCompile",
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "MedReminder: jalankan server (HTTPS)",
+      "detail": "https://localhost:3443 untuk mencoba kamera dari browser HP. Buat sertifikat dulu.",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/MedReminder.Server", "--launch-profile", "https"],
+      "isBackground": true,
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "MedReminder: buat sertifikat HTTPS",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["run", "--project", "src/MedReminder.Server", "--", "make-cert"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "MedReminder: siapkan untuk hosting (publish)",
+      "detail": "Hasilnya di folder publish/ untuk diunggah ke hosting",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["publish", "src/MedReminder.Server", "-c", "Release", "-o", "publish"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Android: pasang workload MAUI (sekali saja)",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["workload", "install", "maui-android"],
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: jalankan di HP (USB)",
+      "detail": "HP tersambung USB dengan USB debugging aktif",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["build", "src/MedReminder.Mobile", "-t:Run", "-f", "net10.0-android"],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "Android: buat APK",
+      "detail": "Hasilnya di src/MedReminder.Mobile/bin/Release/net10.0-android/publish/",
+      "type": "process",
+      "command": "dotnet",
+      "args": ["publish", "src/MedReminder.Mobile", "-f", "net10.0-android", "-c", "Release"],
+      "problemMatcher": "$msCompile"
+    }
+  ]
+}

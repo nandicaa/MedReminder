@@ -1,0 +1,45 @@
+# Server MedReminder + MySQL dalam satu perintah (misalnya di VPS):
+#   1. Salin .env.example menjadi .env lalu ganti semua nilai GANTI_...
+#   2. docker compose up -d --build
+#   3. Website terbuka di http://IP-server:8080 (pasang HTTPS lewat Nginx/Caddy atau panel hosting)
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: medreminder
+      MYSQL_USER: medreminder
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      ConnectionStrings__MedReminder: "Server=db;Port=3306;Database=medreminder;User ID=medreminder;Password=${MYSQL_PASSWORD}"
+      Jwt__Secret: ${JWT_SECRET}
+      Email__Mode: ${EMAIL_MODE:-off}
+      Email__Host: ${EMAIL_HOST:-}
+      Email__Port: ${EMAIL_PORT:-587}
+      Email__User: ${EMAIL_USER:-}
+      Email__Password: ${EMAIL_PASSWORD:-}
+      Email__From: ${EMAIL_FROM:-}
+      App__PublicUrl: ${PUBLIC_URL:-}
+    volumes:
+      - appdata:/data
+
+volumes:
+  dbdata:
+  appdata:

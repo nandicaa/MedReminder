@@ -1,0 +1,10 @@
+{
+  "dotnet.defaultSolution": "MedReminder.sln",
+  "files.exclude": {
+    "**/bin": true,
+    "**/obj": true
+  },
+  "search.exclude": {
+    "**/wwwroot/vendor": true
+  }
+}

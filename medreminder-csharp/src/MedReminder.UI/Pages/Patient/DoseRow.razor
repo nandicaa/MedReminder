@@ -1,0 +1,27 @@
+@* Satu baris di garis waktu: jam, titik status, ikon obat berwarna, nama, keterangan, tombol *@
+<li class="item st-@Status @Tone(Dose.Medication) @(Status is "diminum" or "terlewat" or "dilewati" ? "done" : "")">
+    <div class="when">@P.F.Hm(Dose.ScheduledAt)</div>
+    <div class="dotcol"><i></i></div>
+    <div>
+        <div class="nm"><span class="med-ico sm">@MedIcon(P.S.MedOf(Dose)?.Type)</span><span class="name">@Dose.Medication</span></div>
+        <div class="meta">@Info</div>
+    </div>
+    <div class="acts">
+        @if (Status == "due" && ConfirmButton)
+        {
+            <button class="btn sm primary" @onclick="P.On(() => P.OpenCamera(Dose.Id))">@Icon("camera")Foto</button>
+        }
+        else if (P.S.PhotoIds.Contains(Dose.Id))
+        {
+            <button class="icon-btn" aria-label="Lihat foto bukti" @onclick="P.On(() => P.ViewPhoto(Dose.Id))">@Icon("image")</button>
+        }
+    </div>
+</li>
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+    [Parameter, EditorRequired] public DoseDto Dose { get; set; } = default!;
+    [Parameter, EditorRequired] public string Status { get; set; } = "";
+    [Parameter] public RenderFragment? Info { get; set; }
+    [Parameter] public bool ConfirmButton { get; set; } = true;
+}

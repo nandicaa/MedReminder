@@ -1,0 +1,18 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Server MedReminder (debug)",
+      "type": "dotnet",
+      "request": "launch",
+      "projectPath": "${workspaceFolder}/src/MedReminder.Server/MedReminder.Server.csproj",
+      "launchConfigurationId": "TargetFramework=;http"
+    },
+    {
+      "name": "Aplikasi Android (debug)",
+      "type": "maui",
+      "request": "launch",
+      "preLaunchTask": "maui: Build"
+    }
+  ]
+}

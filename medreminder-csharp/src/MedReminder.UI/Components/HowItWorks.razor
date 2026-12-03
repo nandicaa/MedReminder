@@ -1,0 +1,25 @@
+@* Alur inti MedReminder dalam tiga langkah berurutan *@
+@if (Bare)
+{
+    @Steps
+}
+else
+{
+    <section class="how-card" aria-label="@Title">
+        <h2>@Title</h2>
+        @Steps
+        <p class="small muted" style="margin-top:.75rem">Tanpa swafoto dalam 30 menit setelah jam minum, dosis tercatat terlewat dan pengawas diberi tahu.</p>
+    </section>
+}
+
+@code {
+    [Parameter] public string Title { get; set; } = "Cara kerja";
+    /// <summary>true = hanya tiga langkah, tanpa kartu (dipakai di pita halaman masuk).</summary>
+    [Parameter] public bool Bare { get; set; }
+
+    private RenderFragment Steps => @<ol class="how">
+        <li><span class="k" aria-hidden="true">1</span><strong>Alarm berbunyi</strong><p>Pada jam minum, alarm berbunyi dan diulang tiap 5 menit.</p></li>
+        <li><span class="k" aria-hidden="true">2</span><strong>Swafoto sambil memegang obat</strong><p>Ikuti pose yang diminta. Fotonya tetap di perangkatmu.</p></li>
+        <li><span class="k" aria-hidden="true">3</span><strong>Tercatat diminum</strong><p>Stok berkurang dan pengawas bisa melihatnya.</p></li>
+    </ol>;
+}

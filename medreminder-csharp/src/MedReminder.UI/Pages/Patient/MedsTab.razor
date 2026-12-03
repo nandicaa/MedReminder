@@ -1,0 +1,52 @@
+@* Daftar obat pasien *@
+@{
+    var S = P.S;
+    var today = Schedule.Ymd(P.F.Today);
+}
+@if (S.Meds.Count == 0)
+{
+    <div class="card empty">
+        @Illus()
+        <h2>Belum ada obat</h2>
+        <p class="muted">Tambahkan obat beserta aturan minumnya. Jam alarm dihitung otomatis.</p>
+        <button class="btn primary lg" @onclick="P.On(() => P.OpenMedForm(null))">@Icon("plus")Tambah obat</button>
+    </div>
+}
+else
+{
+    <div class="stack">
+        <div class="spread"><h1>Obat saya</h1><button class="btn primary" @onclick="P.On(() => P.OpenMedForm(null))">@Icon("plus")Tambah</button></div>
+        <section>
+            @foreach (var m in S.Meds)
+            {
+                var ended = string.CompareOrdinal(m.EndDate, today) < 0;
+                @* Setiap obat tampil sebagai etiket apotek: aturan minum ditulis tangan, jam alarm berupa kapsul *@
+                <article class="med-card etiket-card @Tone(m.Name) @(ended ? "ended" : "")" @key="m.Id">
+                    <header class="et-head">
+                        <span class="med-ico @m.Type">@MedIcon(m.Type)</span>
+                        <h3>@m.Name</h3>
+                        @if (ended) {<span class="rule">Selesai</span>} else {<span class="rule">@m.Rule.Replace('x', '×')</span>}
+                    </header>
+                    <div class="et-body">
+                        <p class="pen rule-pen">@(m.TimesPerDay) x sehari @Fmt.Q(m.QtyPerDose) @m.Unit</p>
+                        @if (m.EveryDays > 1) {<p class="pen note-pen">@Schedule.EveryDaysText(m.EveryDays)</p>}
+                        @if (m.Note is not null) {<p class="pen note-pen">@m.Note</p>}
+                        <div class="times" aria-label="Jam alarm">@foreach (var t in m.ScheduleTimes) {<span class="cap-time">@Fmt.Clock(t)</span>}</div>
+                        <p class="tiny muted">@Icon("calendar") @Fmt.Date(Schedule.ParseDate(m.StartDate)) sampai @Fmt.Date(Schedule.ParseDate(m.EndDate))</p>
+                        <div class="meter @MeterClass(m)"><span style="width:@StockPct(m)%"></span></div>
+                        <p class="small @(m.LowStock ? "bad" : "muted")">Stok @Fmt.Q(m.Stock) @m.Unit.Split(' ')[0]@(m.DaysLeft is null ? "" : $", cukup sekitar {m.DaysLeft} hari")</p>
+                        <div class="acts">
+                            <button class="btn sm soft" @onclick="P.On(() => P.OpenRefill(m))">@Icon("box")Isi ulang</button>
+                            <button class="btn sm" @onclick="P.On(() => P.OpenMedForm(m))">@Icon("edit")Ubah</button>
+                            <button class="btn sm danger" aria-label="Hapus @m.Name" @onclick="P.On(() => P.DeleteMed(m))">@Icon("trash")Hapus</button>
+                        </div>
+                    </div>
+                </article>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+}

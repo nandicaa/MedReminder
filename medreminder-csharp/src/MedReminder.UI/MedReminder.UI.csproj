@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    Tampilan MedReminder (Blazor), dipakai bersama oleh:
+      - MedReminder.Server : website pengawas dan aplikasi pasien versi browser
+      - MedReminder.Mobile : aplikasi Android pasien (.NET MAUI)
+    Folder wwwroot berisi tampilan (css), fungsi kamera/suara (js), dan model AI analisis foto (vendor).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MedReminder.UI</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" Version="10.0.15" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MedReminder.Core\MedReminder.Core.csproj" />
+  </ItemGroup>
+
+</Project>
