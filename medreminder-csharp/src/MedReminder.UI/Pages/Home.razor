@@ -1,0 +1,165 @@
+@page "/"
+@inject ApiClient Api
+@inject Mr Mr
+@inject IAppPlatform Platform
+@inject NavigationManager Nav
+
+@* Halaman awal untuk calon pengguna: etiket apotek yang berubah menjadi alarm, strip obat sebagai alur, brosur obat, unduh APK *@
+<PageTitle>MedReminder: aturan minum obat jadi alarm di HP</PageTitle>
+<Topbar Home="false">
+    <nav class="land-links" aria-label="Masuk">
+        <a href="pengawas">Untuk keluarga</a>
+        <a class="btn sm primary" href="pasien">Masuk</a>
+    </nav>
+</Topbar>
+<main class="landing">
+
+    <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+            <h1 id="hero-title">Aturan minum di etiket, jadi alarm di HP.</h1>
+            <p class="lede">Tulis aturan dari apotek seperti 3x1. MedReminder menghitung jam minumnya, membunyikan alarm, dan meminta swafoto sambil memegang obat. Keluarga ikut melihat bila ada dosis yang terlewat.</p>
+            <div class="cta">
+                <a class="btn lg take" href="@ApkPath" download>@Icon("download")Unduh untuk Android</a>
+                <a class="btn lg" href="pasien">Pakai di browser</a>
+            </div>
+            <p class="small muted">Untuk Android 8 ke atas. Tanpa iklan.</p>
+        </div>
+
+        <div class="etiket-scene" aria-label="Contoh: etiket bertuliskan 3 kali sehari 1 kapsul menjadi alarm pukul 06.00, 14.00, dan 22.00">
+            <div class="etiket" aria-hidden="true">
+                <div class="et-head"><span class="logo"></span><span>Etiket obat dalam</span></div>
+                <div class="et-body">
+                    <div class="et-row"><span>No.</span><b class="pen w1">014</b><span>Tgl.</span><b class="pen w1">3-12-26</b></div>
+                    <div class="et-row"><span>Nama</span><b class="pen w2">Ibu Siti Rahayu</b></div>
+                    <p class="pen big w3">3 x sehari 1 kapsul</p>
+                    <div class="et-checks">
+                        <span><i></i>sebelum makan</span>
+                        <span class="on"><i><svg viewBox="0 0 20 20"><path d="M3 11l4 4 10-11"/></svg></i>sesudah makan</span>
+                    </div>
+                    <div class="et-row"><span>Obat</span><b class="pen w4">Amoksisilin 500 mg</b></div>
+                    <p class="pen habis w5">Habiskan</p>
+                </div>
+            </div>
+            <ol class="alarms" aria-hidden="true">
+                <li><span class="cap"><b>06.00</b></span></li>
+                <li><span class="cap"><b>14.00</b></span></li>
+                <li><span class="cap"><b>22.00</b></span></li>
+            </ol>
+            <p class="alarms-note" aria-hidden="true">Tiga alarm, 8 jam sekali. Dihitung otomatis.</p>
+        </div>
+    </section>
+
+    <section class="when" aria-labelledby="when-title">
+        <h2 id="when-title">Saat jam minum tiba</h2>
+        <ol class="blister">
+            <li>
+                <span class="pocket-big"><span class="tab full"></span><span class="badge-ic">@Icon("bell")</span></span>
+                <h3>Alarm berbunyi</h3>
+                <p>Layar penuh, tetap muncul walau HP terkunci. Diulang tiap 5 menit selama 30 menit.</p>
+            </li>
+            <li>
+                <span class="pocket-big"><span class="tab full"></span><span class="badge-ic">@Icon("camera")</span></span>
+                <h3>Swafoto sambil memegang obat</h3>
+                <p>Ikuti pose acak, misalnya jempol atau tanda V. Fotonya tetap di HP, tidak dikirim ke mana pun.</p>
+            </li>
+            <li>
+                <span class="pocket-big empty"><span class="tab"></span><span class="badge-ic ok">@Icon("check")</span></span>
+                <h3>Kantongnya kosong</h3>
+                <p>Dosis tercatat diminum dan stok berkurang. Tanpa swafoto dalam 30 menit, dosis tercatat terlewat.</p>
+            </li>
+        </ol>
+    </section>
+
+    <section class="family" aria-labelledby="family-title">
+        <div>
+            <h2 id="family-title">Keluarga tenang, walau tidak serumah</h2>
+            <p>Anak, pasangan, atau perawat mendaftar di website pengawas. Pasien cukup memasukkan email mereka di aplikasi. Setelah itu pengawas melihat dosis yang terlewat, stok yang menipis, dan kepatuhan minum obat seminggu terakhir.</p>
+            <a class="btn lg" href="pengawas">@Icon("users")Buka website pengawas</a>
+        </div>
+        <ul class="peek" aria-label="Contoh tampilan pengawas">
+            <li class="tinggi">@Icon("alert")<span><strong>Ibu Siti</strong> belum minum Sirup OBH pukul 08.00</span></li>
+            <li class="sedang">@Icon("box")<span><strong>Ibu Siti</strong>: stok Amlodipin cukup 4 hari lagi</span></li>
+            <li class="baik">@Icon("check")<span><strong>Pak Ahmad</strong> minum semua obat 7 hari terakhir</span></li>
+        </ul>
+    </section>
+
+    <section class="brosur" aria-labelledby="brosur-title">
+        <h2 id="brosur-title">Sebelum memakai, baca brosur ini</h2>
+        <dl>
+            <div><dt>Indikasi</dt><dd>Untuk siapa saja yang minum obat rutin: darah tinggi, gula darah, antibiotik yang harus dihabiskan, atau obat orang tua yang tinggal sendiri.</dd></div>
+            <div><dt>Aturan pakai</dt><dd>Tambah obat, tulis aturan minum (2x1, 3x1, 4x1, atau 2x½) dan jam minum pertama. Jadwal tujuh hari ke depan dibuat otomatis.</dd></div>
+            <div><dt>Perhatian</dt><dd>Swafoto disimpan terenkripsi di HP. Server hanya menerima status diminum atau terlewat beserta waktunya.</dd></div>
+            <div><dt>Bisa tanpa internet</dt><dd>Di aplikasi Android, alarm tetap berbunyi dan konfirmasi disimpan dulu, lalu dikirim saat tersambung lagi.</dd></div>
+            <div><dt>Bukan pengganti dokter</dt><dd>Pemeriksaan foto membantu keluarga, tapi tidak membuktikan obat benar-benar ditelan. Ikuti tetap nasihat dokter dan apoteker.</dd></div>
+        </dl>
+    </section>
+
+    <section class="get" aria-labelledby="get-title">
+        <div>
+            <h2 id="get-title">Pasang sekali, alarmnya jalan sendiri</h2>
+            <p>Setelah berkas terunduh, buka lalu ketuk Pasang. Bila HP bertanya, izinkan pemasangan dari browser ini.</p>
+        </div>
+        <div class="cta">
+            <a class="btn lg take" href="@ApkPath" download>@Icon("download")Unduh untuk Android</a>
+            <a class="btn lg outline-w" href="pasien">Pakai di browser</a>
+        </div>
+    </section>
+
+    <details class="sys">
+        <summary>Pemeriksaan sistem untuk pengelola server</summary>
+        <div class="spread" style="margin:.75rem 0"><span class="small muted">Database, model analisis foto, dan kamera.</span><button class="btn sm" @onclick="Check">Periksa lagi</button></div>
+        <ul class="checks">
+            @if (checks is null)
+            {
+                <li class="muted">Memeriksa…</li>
+            }
+            else
+            {
+                @foreach (var c in checks)
+                {
+                    <li><span class="s @(c.Ok ? "ok" : "no")">@Icon(c.Ok ? "check" : "x")</span><div><strong>@c.Title</strong><div class="small muted">@c.Text</div></div></li>
+                }
+            }
+        </ul>
+    </details>
+</main>
+
+@code {
+    /// <summary>Berkas APK yang disajikan server (lihat README, bagian Halaman unduh).</summary>
+    private const string ApkPath = "unduh/medreminder.apk";
+
+    private sealed record CheckItem(bool Ok, string Title, string Text);
+    private List<CheckItem>? checks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Di aplikasi Android halaman awal tidak dipakai: langsung ke aplikasi pasien
+        if (Platform.IsNative) { Nav.NavigateTo("pasien", replace: true); return; }
+        await Check();
+    }
+
+    private async Task Check()
+    {
+        checks = null;
+        StateHasChanged();
+        HealthResponse health;
+        try { health = await Api.Health(); }
+        catch (ApiException e) { health = new HealthResponse { Ok = false, Error = e.Message }; }
+        var models = await Mr.HeadOk("../vendor/models/blazeface.json") && await Mr.HeadOk("../vendor/tesseract/lang/ind.traineddata.gz");
+        var secure = await Mr.IsSecure();
+        var apk = await Mr.HeadOk("/" + ApkPath);
+        var origin = Nav.BaseUri.TrimEnd('/');
+        checks =
+        [
+            new(true, "Server dan website", $"Berjalan di {origin}"),
+            new(health.Ok, "Database MySQL", health.Ok ? "Tabel sudah siap." : health.Error ?? "Database belum siap."),
+            new(models, "Model analisis foto", models ? "Model wajah, botol, dan pembaca label tersedia." : "Folder wwwroot/vendor di MedReminder.UI tidak lengkap. Salin ulang dari berkas zip."),
+            new(secure, "Kamera untuk swafoto", secure
+                ? "Bisa dipakai dari alamat ini."
+                : "Kamera di browser hanya bisa dipakai lewat http://localhost atau https. Pakai alamat https saat dihosting, atau aplikasi Android."),
+            new(apk, "Berkas APK untuk diunduh", apk
+                ? "Tombol Unduh untuk Android siap dipakai."
+                : "Salin id.medreminder.app-Signed.apk ke folder unduh di samping server dengan nama medreminder.apk."),
+        ];
+    }
+}

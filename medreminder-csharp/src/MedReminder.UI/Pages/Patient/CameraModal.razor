@@ -1,0 +1,187 @@
+@* Kamera depan untuk swafoto wajib (atau untuk mencoba kamera bila Dose null) *@
+@implements IAsyncDisposable
+@inject Mr Mr
+@inject PatientState S
+
+<Modal Title="@(Test ? "Coba kamera" : "Konfirmasi " + Dose!.Medication)" OnClose="OnClose" Class="full camera-screen">
+    @if (Test)
+    {
+        <p class="muted" style="margin-bottom:1rem">Pastikan wajahmu terlihat jelas. Foto percobaan tidak disimpan.</p>
+    }
+    else
+    {
+        <ol class="photo-steps" aria-label="Langkah swafoto">
+            <li class="s1"><strong>1</strong> Pegang obatnya</li>
+            <li class="s2"><strong>2</strong> Hadapkan wajah</li>
+            <li class="s3"><strong>3</strong> Ambil foto</li>
+        </ol>
+        <div class="pose">@MedIcon(S.MedOf(Dose!)?.Type)<div><span class="pk">Aturan foto</span><strong>Pegang obat yang akan diminum</strong><span class="tiny">Hadapkan wajah ke kamera sambil memegang obat (strip, botol, atau bungkusnya). Sistem akan memeriksa wajah dan memvalidasi obat.</span></div></div>
+    }
+    <div class="cam">
+        <video @ref="video" playsinline autoplay muted></video>
+        <div class="frame" aria-hidden="true"></div>
+        @if (camError is null)
+        {
+            <p class="cam-cap">@(Test ? "Wajah di dalam bingkai" : "Hadapkan wajah ke kamera sambil pegang obat yang akan diminum")</p>
+        }
+        @if (camError is not null)
+        {
+            <div class="camerr">
+                @if (camError == "insecure")
+                {
+                    <strong>Kamera tidak bisa dipakai dari alamat ini</strong>
+                    <span class="small">Buka MedReminder lewat alamat https (atau http://localhost), atau pakai aplikasi Android.</span>
+                }
+                else
+                {
+                    <strong>Kamera belum diizinkan</strong>
+                    <span class="small">@(S.Platform.IsNative ? "Izinkan kamera untuk MedReminder di pengaturan aplikasi, lalu coba lagi." : "Klik ikon kamera atau gembok di bilah alamat browser, pilih Izinkan, lalu coba lagi.")</span>
+                    <button class="btn sm" @onclick="Start">@Icon("refresh")Coba lagi</button>
+                }
+            </div>
+        }
+    </div>
+    @if (offerFlag && !busy)
+    {
+        <div class="flag-offer">
+            <p class="small">Sudah @fails kali obat belum terdeteksi. Kamu tetap bisa mencatat dosis ini, tapi akan ditandai supaya pengawas memeriksa fotonya.</p>
+            <button class="btn sm" @onclick="() => Snap(true)">@Icon("camera")Ambil foto dan catat dengan tanda</button>
+        </div>
+    }
+    <div class="shutter-row"><button class="shutter" aria-label="Ambil foto" disabled="@(!ready || busy)" @onclick="() => Snap()">@Icon("camera")</button></div>
+    <p class="camstatus @(statusBad ? "bad" : "muted")" aria-live="polite">@status</p>
+    @if (!Test)
+    {
+        <p class="cam-note">Swafoto wajib untuk mencatat dosis. Batas pukul @S.Fmt.Hm(Dose!.ScheduledAt + Schedule.Window).</p>
+    }
+</Modal>
+
+@code {
+    /// <param name="FaceOk">Wajah terdeteksi model (false bila model wajah tidak tersedia).</param>
+    /// <param name="PoseCheck">Hasil pemeriksaan pose: <see cref="PoseChecks"/>.</param>
+    /// <param name="Analysis">Hasil pemeriksaan obat; null untuk jenis obat "lainnya".</param>
+    public sealed record Recorded(DoseDto Dose, bool FaceOk, string PoseCheck, AnalysisResult? Analysis);
+
+    /// <summary>Gagal berapa kali sebelum pasien boleh mencatat dengan tanda untuk pengawas.</summary>
+    public const int FailsBeforeFlag = 3;
+
+    [Parameter] public DoseDto? Dose { get; set; }
+    [Parameter] public PoseDef Pose { get; set; } = Poses.All[0];
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Uji kamera berhasil; true bila wajah terdeteksi oleh model.</summary>
+    [Parameter] public EventCallback<bool> OnTested { get; set; }
+    [Parameter] public EventCallback<Recorded> OnRecorded { get; set; }
+
+    private bool Test => Dose is null;
+    private ElementReference video;
+    private string? camError;
+    private bool ready, busy, statusBad, stopped;
+    private int fails;
+    private bool offerFlag => fails >= FailsBeforeFlag;
+    private string status = "Membuka kamera…";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await Start();
+    }
+
+    private async Task Start()
+    {
+        camError = null;
+        ready = false;
+        statusBad = false;
+        status = "Membuka kamera…";
+        StateHasChanged();
+        string r;
+        try { r = await Mr.CamStart(video); }
+        catch (JSException) { r = "denied"; }
+        if (stopped) { await Mr.Quiet(() => Mr.CamStop()); return; }
+        if (r == "ok")
+        {
+            ready = true;
+            status = Test ? "Kamera siap. Tekan tombol untuk mencoba." : "Hadapkan wajah ke kamera sambil pegang obat yang akan diminum, lalu tekan tombol.";
+        }
+        else if (r != "closed")
+        {
+            camError = r;
+            status = "";
+        }
+        StateHasChanged();
+    }
+
+    private void Fail(string msg)
+    {
+        statusBad = true;
+        status = msg;
+        busy = false;
+    }
+
+    // Pose atau obat belum terlihat: hitung kegagalan; setelah beberapa kali pasien boleh mencatat dengan tanda
+    private void Retry(string msg)
+    {
+        fails++;
+        Fail(msg);
+    }
+
+    private async Task Progress(string msg)
+    {
+        status = msg;
+        StateHasChanged();
+        await Task.Yield();
+    }
+
+    /// <param name="flag">true: catat walau pose atau obat belum terlihat (ditandai untuk pengawas).</param>
+    private async Task Snap(bool flag = false)
+    {
+        busy = true;
+        statusBad = false;
+        await Progress("Memeriksa wajah…");
+        SnapResult? snap;
+        try { snap = await Mr.CamSnap(); }
+        catch (JSException) { snap = null; }
+        if (snap is null) { Fail("Kamera belum siap. Tunggu sebentar lalu coba lagi."); return; }
+        if (snap.Faces == 0) { Fail("Wajah tidak terlihat. Hadapkan wajah ke kamera, pastikan cukup terang, lalu coba lagi."); return; }
+        var faceOk = snap.Faces is > 0;
+
+        if (Test)
+        {
+            await Stop();
+            await OnTested.InvokeAsync(faceOk);
+            return;
+        }
+        if (await S.IsDuplicatePhoto(snap.Hash)) { Fail("Foto ini sama dengan foto sebelumnya. Ambil foto baru."); return; }
+
+        // Obat harus terlihat (kecuali jenis "lainnya")
+        var d = Dose!;
+        var med = S.MedOf(d);
+        var type = med?.Type ?? MedTypes.Pill;
+        var name = med?.Name ?? d.Medication;
+        AnalysisResult? analysis = null;
+            if (type != MedTypes.Other)
+            {
+                await Progress(type == MedTypes.Bottle ? "Mencari botol obat…" : "Memeriksa obat di foto…");
+                try { analysis = Analysis.Analyze(type, name, await Mr.CamSignals(type, snap.FaceBoxes)); }
+                catch (Exception e) when (e is JSException or FormatException or TaskCanceledException) { analysis = null; }
+    #if !DEBUG
+                // Saat deploy (Release), obat wajib terdeteksi valid; selama pengembangan (Debug), tetap lanjut meski tanpa obat
+                if (analysis?.Check == MedChecks.NotFound && !flag) { Retry(Analysis.NotFoundMessage(type, name)); return; }
+    #endif
+            }
+
+        var err = await S.RecordPhoto(d, snap.Hash, "Pegang obat", faceOk ? "ok" : "tidak_diverifikasi", PoseChecks.Ok, analysis);
+        if (err is not null) { Fail(err); return; }
+        await Stop();
+        await OnRecorded.InvokeAsync(new Recorded(d, faceOk, PoseChecks.Ok, analysis));
+    }
+
+    private async Task Stop()
+    {
+        stopped = true;
+        await Mr.Quiet(() => Mr.CamStop());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!stopped) await Stop();
+    }
+}

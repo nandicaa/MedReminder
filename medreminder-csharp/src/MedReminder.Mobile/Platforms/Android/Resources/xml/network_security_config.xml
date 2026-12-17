@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Server MedReminder yang dihosting memakai https. Untuk mencoba server di komputer sendiri (jaringan lokal) http juga diizinkan.
+     Sertifikat buatan sendiri (dotnet run -- make-cert) bisa dipakai setelah dipasang di HP sebagai sertifikat pengguna. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="user" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

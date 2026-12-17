@@ -1,0 +1,124 @@
+@* Ringkasan semua pasien yang menautkan pengawas ini *@
+@inject ApiClient Api
+@if (Data is null)
+{
+    <p class="muted">Memuat data pasien…</p>
+}
+else if (Data.Patients.Count == 0)
+{
+    <div class="card empty narrow">
+        @Illus("users")
+        <h2>Belum ada pasien</h2>
+        <p class="muted">Minta pasien membuka aplikasi MedReminder, pilih menu <strong>Pengawas</strong>, lalu masukkan email <strong>@User.Email</strong>.</p>
+        <button class="btn" @onclick="OnReload">@Icon("refresh")Periksa lagi</button>
+    </div>
+}
+else
+{
+    var withData = Data.Patients.Where(p => p.Week.Adherence is not null).ToList();
+    int? avg = withData.Count > 0 ? (int)Math.Round(withData.Average(p => p.Week.Adherence!.Value), MidpointRounding.AwayFromZero) : null;
+    var missed7 = Data.Patients.Sum(p => p.Week.Missed);
+    <div class="stack-lg">
+        <section class="band">
+            @Deco
+            <div class="spread" style="align-items:flex-start">
+                <div>
+                    <p class="sub-t" style="margin:0 0 .2rem">Halo, @FirstName(User.Name)</p>
+                    <h1>Pantauan pasien</h1>
+                    <p class="sub-t">Diperbarui pukul @Fmt.For(User.Timezone).Hm(DateTime.UtcNow), dimuat ulang tiap menit</p>
+                </div>
+                <button class="btn sm" style="background:rgba(255,255,255,.16);color:#fff;border-color:rgba(255,255,255,.3)" @onclick="OnReload">@Icon("refresh")Muat ulang</button>
+            </div>
+            <div class="stats-w">
+                <div class="stat-w"><strong>@Data.Patients.Count</strong><span>Pasien dipantau</span></div>
+                <div class="stat-w"><strong>@(avg is null ? "–" : avg + "%")</strong><span>Rata-rata kepatuhan 7 hari</span></div>
+                <div class="stat-w"><strong>@missed7</strong><span>Dosis terlewat 7 hari</span></div>
+                <div class="stat-w"><strong>@Data.Alerts.Count</strong><span>Perlu perhatian</span></div>
+            </div>
+        </section>
+        <section>
+            <div class="section-title" style="margin-top:0"><h2>Perlu perhatian</h2>@if (Data.Alerts.Count > 0) {<span class="small muted">@Data.Alerts.Count hal</span>}</div>
+            @if (Data.Alerts.Count > 0)
+            {
+                <ul class="alerts">
+                    @foreach (var a in Data.Alerts)
+                    {
+                        <li class="@a.Level">
+                            <div class="msg">@Icon(a.Level == "tinggi" ? "alert" : a.Level == "sedang" ? "box" : "clock")<span><strong>@a.Patient</strong>: @a.Text</span></div>
+                            <a class="btn sm" href="pengawas/pasien/@a.PatientId">Lihat</a>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <div class="all-good">@Icon("check")<span>Semua aman. Tidak ada dosis terlewat dalam 24 jam, stok cukup, dan jam perangkat sesuai.</span></div>
+            }
+        </section>
+        <section>
+            <div class="section-title"><h2>Pasien</h2><span class="small muted">@Data.Patients.Count orang</span></div>
+            <div class="patients">
+                @foreach (var p in Data.Patients)
+                {
+                    <a class="pcard @Tone(p.Name) @(p.Week.Missed > 0 ? "warn" : p.LowStock > 0 ? "sun" : "")" href="pengawas/pasien/@p.Id" @key="p.Id">
+                        <div class="head">
+                            <div class="avatar">@Initials(p.Name)</div>
+                            <div style="flex:1;min-width:0"><strong>@p.Name</strong><div class="small muted" style="overflow:hidden;text-overflow:ellipsis">@p.Email</div></div>
+                            @Ring(p.Week.Adherence, 64, 7)
+                        </div>
+                        <div class="facts">
+                            <div class="fact"><strong>@(p.Month.Adherence is null ? "–" : p.Month.Adherence + "%")</strong><span>30 hari</span></div>
+                            <div class="fact @(p.Week.Missed > 0 ? "warn" : "")"><strong>@p.Week.Missed</strong><span>Terlewat 7 hari</span></div>
+                            <div class="fact @(p.LowStock > 0 ? "sun" : "")"><strong>@p.LowStock</strong><span>Stok menipis</span></div>
+                        </div>
+                        <div class="next">@Icon("clock")@(p.NextDose is null ? "Tidak ada jadwal berikutnya" : $"Berikutnya {Fmt.For(p.Timezone).Hm(p.NextDose.ScheduledAt)}, {p.NextDose.Medication}")</div>
+                        <div class="next" style="margin-top:.25rem">@Icon("camera")Konfirmasi terakhir @Fmt.Ago(p.LastReport)</div>
+                    </a>
+                }
+            </div>
+            <p class="tiny muted" style="margin-top:.75rem">Lingkaran menunjukkan kepatuhan 7 hari terakhir: hijau 80% ke atas, kuning 50–79%, merah di bawah 50%. Jam ditampilkan menurut zona waktu masing-masing pasien.</p>
+        </section>
+        <section class="card stack-sm" aria-labelledby="notif-title">
+            <h3 id="notif-title">@Icon("mail") Notifikasi email</h3>
+            @if (settings is null)
+            {
+                <p class="small muted">Memuat pengaturan…</p>
+            }
+            else
+            {
+                <label class="check"><input type="checkbox" checked="@settings.NotifyEmail" disabled="@(!settings.EmailAvailable || savingSettings)" @onchange="e => SaveNotify(e.Value is true)" /> Kirim email ke @User.Email bila pasien melewatkan dosis</label>
+                @if (!settings.EmailAvailable)
+                {
+                    <p class="note">Server ini belum diatur untuk mengirim email. Pengelola server bisa mengisi bagian Email di appsettings.json (lihat README).</p>
+                }
+                else
+                {
+                    <p class="small muted" style="margin:0">Email dikirim sekali untuk setiap dosis yang terlewat, sekitar 30 menit setelah jadwalnya.</p>
+                }
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public OverviewResponse? Data { get; set; }
+    [Parameter, EditorRequired] public UserDto User { get; set; } = default!;
+    [Parameter] public EventCallback OnReload { get; set; }
+
+    private SupervisorSettings? settings;
+    private bool savingSettings;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try { settings = await Api.Get<SupervisorSettings>(Roles.Supervisor, "supervisor/settings"); }
+        catch (ApiException) { settings = null; }
+    }
+
+    private async Task SaveNotify(bool on)
+    {
+        savingSettings = true;
+        try { settings = await Api.Put<SupervisorSettings>(Roles.Supervisor, "supervisor/settings", new SupervisorSettingsRequest { NotifyEmail = on }); }
+        catch (ApiException) { }
+        finally { savingSettings = false; }
+    }
+}

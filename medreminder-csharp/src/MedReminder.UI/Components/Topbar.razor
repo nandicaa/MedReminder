@@ -1,0 +1,21 @@
+@* Bilah atas: logo dan isi kanan (status koneksi, nama akun, tombol keluar) *@
+<header class="topbar">
+    <div class="in">
+        @if (Home)
+        {
+            <a class="brand" href=""><span class="logo" aria-hidden="true"></span>MedReminder @if (Sub is not null) {<span class="sub">@Sub</span>}</a>
+        }
+        else
+        {
+            <span class="brand"><span class="logo" aria-hidden="true"></span>MedReminder @if (Sub is not null) {<span class="sub">@Sub</span>}</span>
+        }
+        <div class="top-right">@ChildContent</div>
+    </div>
+</header>
+
+@code {
+    [Parameter] public string? Sub { get; set; }
+    /// <summary>Logo membuka halaman awal (tidak di aplikasi Android).</summary>
+    [Parameter] public bool Home { get; set; } = true;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

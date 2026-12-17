@@ -1,0 +1,159 @@
+@* Masuk / daftar untuk pasien dan pengawas *@
+@inject ApiClient Api
+@inject Mr Mr
+
+<div class="auth">
+    <section class="band">
+        @Deco
+        <h1>@(Register ? RegisterTitle : LoginTitle)</h1>
+        <p class="sub-t">@(Register ? RegisterText : LoginText)</p>
+        @if (Intro is not null)
+        {
+            @Intro
+        }
+        else
+        {
+            <ul>
+                @foreach (var (ic, text) in Points)
+                {
+                    <li><span class="b">@Icon(ic)</span>@text</li>
+                }
+            </ul>
+        }
+    </section>
+    <div class="stack">
+        @Before
+        <div class="card stack">
+            <div class="seg" role="group" aria-label="Pilih">
+                <button type="button" aria-pressed="@(!Register)" @onclick="() => SetMode(false)">Masuk</button>
+                <button type="button" aria-pressed="@Register" @onclick="() => SetMode(true)">Daftar</button>
+            </div>
+            @if (forgot)
+            {
+                <form class="stack" novalidate @onsubmit="SendReset" @onsubmit:preventDefault>
+                    <div>
+                        <h2 class="h3" style="margin:0 0 .3rem">Lupa password</h2>
+                        <p class="small muted" style="margin:0">Masukkan email akunmu. Kami kirim tautan untuk membuat password baru, berlaku 30 menit.</p>
+                    </div>
+                    <div><label for="f-email">Email</label><input id="f-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" @bind="email" @bind:event="oninput" /></div>
+                    @if (resetMsg is not null)
+                    {
+                        <p class="note" role="status">@Icon("mail") @resetMsg</p>
+                    }
+                    <div class="err" role="alert">@error</div>
+                    <button class="btn primary lg block" type="submit" disabled="@busy">Kirim tautan</button>
+                    <button class="btn block" type="button" @onclick="() => SetForgot(false)">Kembali ke Masuk</button>
+                </form>
+            }
+            else
+            {
+            <form class="stack" novalidate @onsubmit="Submit" @onsubmit:preventDefault>
+                @if (Register)
+                {
+                    <div><label for="a-name">Nama</label><input id="a-name" name="name" autocomplete="name" placeholder="Nama lengkap" @bind="name" @bind:event="oninput" /></div>
+                }
+                <div><label for="a-email">Email</label><input id="a-email" name="email" type="email" autocomplete="email" placeholder="nama@email.com" @bind="email" @bind:event="oninput" /></div>
+                <div>
+                    <label for="a-pw">Password</label>
+                    <input id="a-pw" name="password" type="password" autocomplete="@(Register ? "new-password" : "current-password")" placeholder="@(Register ? "Minimal 6 karakter" : "")" @bind="password" @bind:event="oninput" />
+                    @if (!Register)
+                    {
+                        <button type="button" class="link-btn" @onclick="() => SetForgot(true)">Lupa password?</button>
+                    }
+                </div>
+                @if (Register && Role == Roles.Patient)
+                {
+                    <div class="note stack-sm">
+                        <div class="row" style="gap:.5rem;color:var(--text)">@Icon("shield")<strong>Data yang dipakai</strong></div>
+                        <p>Setiap dosis dikonfirmasi dengan swafoto dari kamera depan. Foto dienkripsi dan hanya disimpan di perangkat ini.</p>
+                        <p>Status setiap dosis (diminum atau terlewat) dan waktunya dikirim ke server.</p>
+                        <p>Riwayat dosis bisa dilihat pengawas yang kamu tautkan sendiri.</p>
+                    </div>
+                    <label class="check"><input type="checkbox" name="consent" @bind="consent" /> Saya memahami dan menyetujui penggunaan data di atas.</label>
+                }
+                <div class="err" role="alert">@error</div>
+                <button class="btn primary lg block" type="submit" disabled="@busy">@(Register ? "Buat akun" : "Masuk")</button>
+            </form>
+            }
+            @if (Register && Role == Roles.Supervisor)
+            {
+                <div class="note">@Icon("link") Setelah mendaftar, berikan email ini kepada pasien. Pasien memasukkannya di menu <strong>Pengawas</strong> pada aplikasi MedReminder.</div>
+            }
+        </div>
+        @After
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Role { get; set; } = Roles.Patient;
+    [Parameter] public string LoginTitle { get; set; } = "Selamat datang";
+    [Parameter] public string RegisterTitle { get; set; } = "Buat akun";
+    [Parameter] public string LoginText { get; set; } = "";
+    [Parameter] public string RegisterText { get; set; } = "";
+    [Parameter] public (string Icon, string Text)[] Points { get; set; } = [];
+    /// <summary>Isi pita kiri sebagai pengganti daftar poin (mis. tiga langkah cara kerja).</summary>
+    [Parameter] public RenderFragment? Intro { get; set; }
+    [Parameter] public RenderFragment? Before { get; set; }
+    [Parameter] public RenderFragment? After { get; set; }
+    /// <summary>Berhasil masuk atau mendaftar; argumen kedua true bila akun baru.</summary>
+    [Parameter] public EventCallback<(AuthResponse Response, bool Registered)> OnSignedIn { get; set; }
+
+    private bool Register;
+    private string name = "", email = "", password = "";
+    private bool consent, busy;
+    private string? error;
+
+    private void SetMode(bool register) { Register = register; forgot = false; error = null; }
+
+    private bool forgot;
+    private string? resetMsg;
+
+    private void SetForgot(bool on) { forgot = on; Register = false; error = null; resetMsg = null; }
+
+    private async Task SendReset()
+    {
+        error = null;
+        resetMsg = null;
+        busy = true;
+        try
+        {
+            var r = await Api.Post<MessageResponse>(Role, "auth/forgot", new ForgotRequest { Email = email, Role = Role });
+            resetMsg = r.Message;
+        }
+        catch (ApiException e) { error = e.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task Submit()
+    {
+        error = null;
+        if (Register && Role == Roles.Patient && !consent) { error = "Centang persetujuan penggunaan data untuk mendaftar."; return; }
+        busy = true;
+        try
+        {
+            AuthResponse r;
+            if (Register)
+            {
+                var tz = await Mr.Timezone();
+                r = await Api.Post<AuthResponse>(Role, "auth/register", new RegisterRequest
+                {
+                    Name = name, Email = email, Password = password, Role = Role, Consent = Role == Roles.Patient ? consent : null, Timezone = tz,
+                });
+            }
+            else
+            {
+                r = await Api.Post<AuthResponse>(Role, "auth/login", new LoginRequest { Email = email, Password = password, Role = Role });
+            }
+            password = "";
+            await OnSignedIn.InvokeAsync((r, Register));
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
