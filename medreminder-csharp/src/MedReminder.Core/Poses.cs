@@ -59,13 +59,13 @@ public static class Poses
 
     public static readonly PoseDef[] All =
     [
-        new("jempol", "Acungkan jempol", "Kepalkan tangan yang bebas, jempol mengarah ke atas.", true),
-        new("v", "Tunjukkan dua jari (tanda V)", "Angkat telunjuk dan jari tengah, jari lain ditekuk.", true),
-        new("telunjuk", "Angkat jari telunjuk", "Angkat telunjuk saja, jari lain ditekuk.", true),
-        new("telapak", "Tunjukkan telapak tangan terbuka", "Buka kelima jari, telapak menghadap kamera.", true),
-        new("mata", "Tutup satu mata", "Pejamkan satu mata saja, mata lain tetap terbuka.", false),
-        new("mulut", "Buka mulut lebar", "Buka mulut lebar seperti mengucapkan \"aaa\".", false),
-        new("miring", "Miringkan kepala ke samping", "Miringkan kepala ke kiri atau kanan, telinga mendekati bahu.", false),
+        new("jempol", "Acungkan jempol 👍", "Kepalkan tangan, lalu acungkan jempol ke atas di samping wajah.", true),
+        new("v", "Acungkan dua jari (✌️)", "Angkat jari telunjuk & tengah membentuk huruf V, jari lain ditekuk.", true),
+        new("telunjuk", "Acungkan jari telunjuk ☝️", "Angkat satu jari telunjuk ke atas, jari lain ditekuk.", true),
+        new("telapak", "Buka telapak tangan 🖐️", "Buka kelima jari menghadap kamera seperti melambaikan tangan.", true),
+        new("mata", "Kedipkan satu mata 😉", "Pejamkan satu mata saja, mata satunya tetap terbuka.", false),
+        new("mulut", "Buka mulut lebar 😮", "Buka mulut lebar seperti sedang mengucapkan \"aaa\".", false),
+        new("miring", "Miringkan kepala", "Miringkan kepala ke kiri atau kanan (telinga mendekati bahu).", false),
     ];
 
     public static PoseDef Random() => All[System.Random.Shared.Next(All.Length)];
@@ -93,9 +93,9 @@ public static class Poses
 
         string problem;
         if (pose.Hand && s.HandCount == 0)
-            problem = "Tangan tidak terlihat. Angkat tangan yang bebas di samping wajah, masih di dalam layar.";
+            problem = "Tangan belum terlihat di kamera. Pastikan tangan terlihat penuh di layar (jangan terpotong), tidak terhalang obat, dan cukup terang.";
         else if (!pose.Hand && !s.FaceFound)
-            problem = "Wajah kurang jelas untuk memeriksa pose. Dekatkan wajah ke kamera dan pastikan cukup terang.";
+            problem = "Wajah kurang jelas. Hadapkan wajah ke kamera dan pastikan pencahayaan cukup terang.";
         else
             problem = pose.Id switch
             {
@@ -103,7 +103,7 @@ public static class Poses
                     "Kedua mata terlihat tertutup. Pejamkan satu mata saja.",
                 "mulut" => "Mulut belum terlihat terbuka lebar.",
                 "miring" => "Kepala belum terlihat miring. Miringkan sedikit lebih jauh.",
-                _ => $"Pose \"{pose.Label}\" belum terlihat. {pose.Hint}",
+                _ => $"Pose \"{pose.Label}\" belum terbaca. {pose.Hint} Pastikan pose tidak tertutup obat dan terlihat penuh di kamera.",
             };
         return new(PoseChecks.Mismatch, problem);
     }

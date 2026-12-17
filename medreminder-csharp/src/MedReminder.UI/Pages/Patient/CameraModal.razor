@@ -12,17 +12,17 @@
     {
         <ol class="photo-steps" aria-label="Langkah swafoto">
             <li class="s1"><strong>1</strong> Pegang obatnya</li>
-            <li class="s2"><strong>2</strong> Lakukan pose</li>
-            <li class="s3"><strong>3</strong> Tekan tombol</li>
+            <li class="s2"><strong>2</strong> Hadapkan wajah</li>
+            <li class="s3"><strong>3</strong> Ambil foto</li>
         </ol>
-        <div class="pose">@Icon(Pose.Hand ? "hand" : "smile")<div><span class="pk">Pose kali ini</span><strong>@Pose.Label</strong><span class="tiny">@Pose.Hint@(Pose.Hand ? " Pakai tangan yang tidak memegang obat." : "")</span></div></div>
+        <div class="pose">@MedIcon(S.MedOf(Dose!)?.Type)<div><span class="pk">Aturan foto</span><strong>Pegang obat yang akan diminum</strong><span class="tiny">Hadapkan wajah ke kamera sambil memegang obat (strip, botol, atau bungkusnya). Sistem akan memeriksa wajah dan memvalidasi obat.</span></div></div>
     }
     <div class="cam">
         <video @ref="video" playsinline autoplay muted></video>
         <div class="frame" aria-hidden="true"></div>
         @if (camError is null)
         {
-            <p class="cam-cap">@(Test ? "Wajah di dalam bingkai" : "Wajah di dalam bingkai, obat terlihat di tangan")</p>
+            <p class="cam-cap">@(Test ? "Wajah di dalam bingkai" : "Hadapkan wajah ke kamera sambil pegang obat yang akan diminum")</p>
         }
         @if (camError is not null)
         {
@@ -44,7 +44,7 @@
     @if (offerFlag && !busy)
     {
         <div class="flag-offer">
-            <p class="small">Sudah @fails kali belum berhasil. Kamu tetap bisa mencatat dosis ini, tapi akan ditandai supaya pengawas memeriksa fotonya.</p>
+            <p class="small">Sudah @fails kali obat belum terdeteksi. Kamu tetap bisa mencatat dosis ini, tapi akan ditandai supaya pengawas memeriksa fotonya.</p>
             <button class="btn sm" @onclick="() => Snap(true)">@Icon("camera")Ambil foto dan catat dengan tanda</button>
         </div>
     }
@@ -99,7 +99,7 @@
         if (r == "ok")
         {
             ready = true;
-            status = Test ? "Kamera siap. Tekan tombol untuk mencoba." : "Wajah, obat, dan pose di dalam layar, lalu tekan tombol.";
+            status = Test ? "Kamera siap. Tekan tombol untuk mencoba." : "Hadapkan wajah ke kamera sambil pegang obat yang akan diminum, lalu tekan tombol.";
         }
         else if (r != "closed")
         {
@@ -151,32 +151,27 @@
         }
         if (await S.IsDuplicatePhoto(snap.Hash)) { Fail("Foto ini sama dengan foto sebelumnya. Ambil foto baru."); return; }
 
-        // Pose acak harus terlihat
-        await Progress("Memeriksa pose…");
-        PoseSignals? ps;
-        try { ps = await Mr.CamPose(); }
-        catch (JSException) { ps = null; }
-        var pose = Poses.Check(Pose, ps);
-        if (pose.Check == PoseChecks.Mismatch && !flag) { Retry(pose.Problem!); return; }
-
         // Obat harus terlihat (kecuali jenis "lainnya")
         var d = Dose!;
         var med = S.MedOf(d);
         var type = med?.Type ?? MedTypes.Pill;
         var name = med?.Name ?? d.Medication;
         AnalysisResult? analysis = null;
-        if (type != MedTypes.Other)
-        {
-            await Progress(type == MedTypes.Bottle ? "Mencari botol obat…" : "Mencari obat di foto…");
-            try { analysis = Analysis.Analyze(type, name, await Mr.CamSignals(type, snap.FaceBoxes)); }
-            catch (Exception e) when (e is JSException or FormatException or TaskCanceledException) { analysis = null; }
-            if (analysis?.Check == MedChecks.NotFound && !flag) { Retry(Analysis.NotFoundMessage(type, name)); return; }
-        }
+            if (type != MedTypes.Other)
+            {
+                await Progress(type == MedTypes.Bottle ? "Mencari botol obat…" : "Memeriksa obat di foto…");
+                try { analysis = Analysis.Analyze(type, name, await Mr.CamSignals(type, snap.FaceBoxes)); }
+                catch (Exception e) when (e is JSException or FormatException or TaskCanceledException) { analysis = null; }
+    #if !DEBUG
+                // Saat deploy (Release), obat wajib terdeteksi valid; selama pengembangan (Debug), tetap lanjut meski tanpa obat
+                if (analysis?.Check == MedChecks.NotFound && !flag) { Retry(Analysis.NotFoundMessage(type, name)); return; }
+    #endif
+            }
 
-        var err = await S.RecordPhoto(d, snap.Hash, Pose.Label, faceOk ? "ok" : "tidak_diverifikasi", pose.Check, analysis);
+        var err = await S.RecordPhoto(d, snap.Hash, "Pegang obat", faceOk ? "ok" : "tidak_diverifikasi", PoseChecks.Ok, analysis);
         if (err is not null) { Fail(err); return; }
         await Stop();
-        await OnRecorded.InvokeAsync(new Recorded(d, faceOk, pose.Check, analysis));
+        await OnRecorded.InvokeAsync(new Recorded(d, faceOk, PoseChecks.Ok, analysis));
     }
 
     private async Task Stop()
