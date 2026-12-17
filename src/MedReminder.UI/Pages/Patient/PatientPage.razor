@@ -1,0 +1,191 @@
+@page "/pasien"
+@implements IAsyncDisposable
+
+<PageTitle>MedReminder Pasien</PageTitle>
+<div class="app">
+    <Topbar Home="!Native">
+        @if (S.User is not null)
+        {
+            <span class="net">
+                @if (!S.Online)
+                {
+                    <span class="dot off"></span>@($"Offline{(S.Queue.Count > 0 ? $" · {S.Queue.Count} menunggu" : "")}")
+                }
+                else if (S.Queue.Count > 0)
+                {
+                    <span class="dot wait"></span>@($"Mengirim {S.Queue.Count}")
+                }
+                else
+                {
+                    <span class="dot"></span>@("Tersambung")
+                }
+            </span>
+        }
+    </Topbar>
+    <main>
+        @if (!booted)
+        {
+            <p class="muted">Memuat…</p>
+        }
+        else if (S.User is null)
+        {
+            <AuthPanel Role="@Roles.Patient"
+                       LoginText="Masuk untuk melihat obat yang harus diminum hari ini."
+                       RegisterText="Daftar sekali. Setelah itu setiap jadwal minum berjalan dalam tiga langkah:"
+                       LoginTitle="Selamat datang kembali" RegisterTitle="Obat diminum tepat waktu, keluarga ikut tenang"
+                       Points="AuthPoints" OnSignedIn="SignedIn">
+                <Intro><HowItWorks Bare="true" /></Intro>
+                <Before>
+                    @if (S.Api.Endpoint.Configurable)
+                    {
+                        var addr = S.Api.Endpoint.BaseUri is null ? null : S.Api.Endpoint.DisplayAddress;
+                        <div class="banner @(addr is null ? "sun" : "info")">
+                            <div class="msg">@Icon("server")<span>@if (addr is null) {@("Isi alamat server sebelum masuk atau mendaftar.")} else {<text>Server: <strong>@addr</strong></text>}</span></div>
+                            <button class="btn btn-outline-secondary btn-sm" @onclick="OpenServer">@(addr is null ? "Isi alamat" : "Ubah")</button>
+                        </div>
+                    }
+                </Before>
+                <After>
+                    <p class="small muted" style="text-align:center">Keluarga atau perawat? Daftar di <a href="pengawas" @onclick="OpenSupervisorSite" @onclick:preventDefault>website pengawas</a>.</p>
+                </After>
+            </AuthPanel>
+        }
+        else
+        {
+            var due = S.DueNow().Count;
+            <nav class="mr-nav" aria-label="Menu">
+                @foreach (var (key, label, ic) in Tabs)
+                {
+                    var badge = key == "hari" && due > 0;
+                    <button aria-current="@(Tab == key ? "page" : null)" aria-label="@(badge ? $"{label}, {due} obat harus diminum sekarang" : null)" @onclick="() => SetTab(key)">
+                        <span class="ic">@Icon(ic)@if (badge) {<span class="mr-badge" aria-hidden="true">@due</span>}</span><span>@label</span>
+                    </button>
+                }
+            </nav>
+
+            var banners = Banners();
+            @if (banners.Count > 0)
+            {
+                <div class="stack-sm" style="margin-bottom:1rem">@foreach (var b in banners) {@b}</div>
+            }
+
+            <CascadingValue Value="this">
+                @switch (Tab)
+                {
+                    case "obat": <MedsTab />; break;
+                    case "riwayat": <HistoryTab />; break;
+                    case "pengawas": <AccountTab />; break;
+                    default: <TodayTab />; break;
+                }
+            </CascadingValue>
+        }
+    </main>
+
+    @* ---------- Jendela ---------- *@
+    @switch (modal)
+    {
+        case ModalKind.Alarm when alarmDose is not null:
+            @* Layar penuh berwarna gelap supaya langsung terlihat beda dari layar biasa *@
+            <Modal Label="Alarm minum obat" Class="full alarm-screen">
+                <div class="alarm">
+                    <p class="ring-no">Pengingat ke-@ringCount.GetValueOrDefault(alarmDose.Id) dari @(Schedule.WindowMinutes / Schedule.RepeatMinutes)</p>
+                    <div class="bell">@Icon("bell")</div>
+                    <div class="time">@F.Hm(alarmDose.ScheduledAt)</div>
+                    <h2>Waktunya minum @alarmDose.Medication</h2>
+                    <p class="what">@PatientState.DoseLabel(alarmDose)@(alarmDose.Note is null ? "" : ", " + alarmDose.Note)</p>
+                    <div class="spacer"></div>
+                    <p class="alarm-hint">Ambil obatnya dulu, lalu berswafoto sambil memegangnya. Batas konfirmasi pukul @F.Hm(alarmDose.ScheduledAt + Schedule.Window).</p>
+                    <div class="actions">
+                        <button class="btn btn-warning btn-lg w-100" @onclick="() => OpenCamera(alarmDose.Id)">@Icon("camera")Ambil foto dan konfirmasi</button>
+                        <button class="btn btn-outline-light btn-lg w-100" @onclick="CloseModal">Ingatkan lagi @Schedule.RepeatMinutes menit lagi</button>
+                    </div>
+                </div>
+            </Modal>
+            break;
+        case ModalKind.Camera:
+            <CameraModal Dose="cameraDose" Pose="@cameraPose" OnClose="CameraClosed" OnTested="CameraTested" OnRecorded="PhotoRecorded" />
+            break;
+        case ModalKind.Success when success is not null:
+            <Modal Label="Dosis tercatat">
+                <div class="success">
+                    @{
+                        // Jam minum hari ini: yang baru dikonfirmasi diberi lingkar biru
+                        var day = F.Day(success.Dose.ScheduledAt);
+                        var strip = S.Doses.Where(d => F.Day(d.ScheduledAt) == day).OrderBy(d => d.ScheduledAt).TakeLast(6).ToList();
+                    }
+                    <div class="done-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="30" /></svg></div>
+                    <h2>@success.Dose.Medication tercatat diminum</h2>
+                    <p class="muted" style="margin-top:.4rem">@PatientState.DoseLabel(success.Dose), dikonfirmasi pukul @F.Hm(success.At).@(success.FaceOk ? "" : " Wajah tidak diverifikasi karena pemeriksaan wajah tidak tersedia di perangkat ini.")</p>
+                    @if (strip.Count > 0)
+                    {
+                        <div class="strip mini" aria-hidden="true" style="margin-top:1rem;grid-template-columns:repeat(@Math.Min(strip.Count, 3),minmax(0,1fr))">
+                            @foreach (var d in strip)
+                            {
+                                var st = d.Id == success.Dose.Id ? "diminum" : S.ShownStatus(d);
+                                var mark = st switch { "diminum" or "antre" => "check", "terlewat" => "x", _ => null };
+                                <div class="pocket st-@(st == "antre" ? "diminum" : st) @(d.Id == success.Dose.Id ? "just" : "")" @key="d.Id">
+                                    <span class="dome"><span class="pill @(S.MedOf(d)?.Type ?? MedTypes.Pill)"></span>@if (mark is not null) {<span class="mark">@Icon(mark)</span>}</span>
+                                    <span class="t">@F.Hm(d.ScheduledAt)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (success.PoseCheck == PoseChecks.Mismatch || success.Result?.Check == MedChecks.NotFound)
+                    {
+                        <p class="small flag-note">@Icon("alert")Ditandai untuk pengawas: @Ui.FlagText(success.PoseCheck, success.Result?.Check). Pengawas akan melihat tanda ini di riwayat.</p>
+                    }
+                    @if (success.Type != MedTypes.Other)
+                    {
+                        <div class="analysis-box">
+                            <div class="mr-row" style="gap:.5rem">@Icon("image")<strong>Obat di foto</strong></div>
+                            <p class="small" style="margin-top:.35rem">
+                                @if (success.Result is null)
+                                {
+                                    @("Pemeriksaan obat tidak tersedia di perangkat ini. Dosis tetap tercatat.")
+                                }
+                                else
+                                {
+                                    @success.Result.Text
+                                    @if (success.Result.Confidence is int conf)
+                                    {
+                                        <text> </text><span class="chip @(conf >= 60 ? "diminum" : "due")">keyakinan @conf%</span>
+                                    }
+                                }
+                            </p>
+                            <p class="tiny muted" style="margin-top:.35rem">Pemeriksaan otomatis, bukan bukti obat benar-benar ditelan.</p>
+                        </div>
+                    }
+                    @if (S.Links.Count > 0)
+                    {
+                        <p class="sup-note">@Icon("users")<span>@string.Join(", ", S.Links.Select(l => l.Name)) (pengawas) @(S.Online ? "sekarang bisa melihat dosis ini." : "bisa melihat dosis ini setelah HP tersambung internet.")</span></p>
+                    }
+                    <button class="btn btn-primary btn-lg w-100" style="margin-top:1.25rem" @onclick="CloseModal">Selesai</button>
+                </div>
+            </Modal>
+            break;
+        case ModalKind.MedForm:
+            <MedFormModal Med="editMed" OnClose="CloseModal" OnSaved="MedSaved" />
+            break;
+        case ModalKind.Refill when refillMed is not null:
+            <RefillModal Med="refillMed" OnClose="CloseModal" OnSaved="Refilled" />
+            break;
+        case ModalKind.Photo when photoId is not null:
+            <PhotoModal DoseId="photoId.Value" OnClose="CloseModal" />
+            break;
+        case ModalKind.Server:
+            <ServerModal OnClose="CloseModal" />
+            break;
+        case ModalKind.Confirm when confirm is not null:
+            <Modal Label="@confirm.Title">
+                <div class="stack">
+                    <h2>@confirm.Title</h2>
+                    <p class="muted">@confirm.Text</p>
+                    <div class="grid2">
+                        <button class="btn btn-outline-secondary" @onclick="() => AnswerConfirm(false)">Batal</button>
+                        <button class="btn @(confirm.Danger ? "btn-danger" : "btn-primary")" @onclick="() => AnswerConfirm(true)">@confirm.Ok</button>
+                    </div>
+                </div>
+            </Modal>
+            break;
+    }
+</div>

@@ -1,0 +1,13 @@
+@* Tujuh bulatan hari: biru semua diminum, setengah merah bila ada yang terlewat, putus-putus bila belum ada dosis *@
+<div class="days">
+    @foreach (var w in Week)
+    {
+        var cls = w.Total == 0 ? "none" : w.Taken == w.Total ? "full" : w.Taken == 0 ? "miss" : "part";
+        <span class="d @cls @(w.Day == Today ? "today" : "")" title="@Fmt.Date(w.Day): @(w.Total == 0 ? "belum ada dosis" : $"{w.Taken} dari {w.Total} diminum")"><i></i>@w.Day.ToString("ddd", Fmt.Id)</span>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<PatientState.DayTally> Week { get; set; } = [];
+    [Parameter] public DateOnly Today { get; set; }
+}

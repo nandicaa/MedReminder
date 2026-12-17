@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+publish/
+certs/
+keys/
+*.user
+.env
+appsettings.Production.json

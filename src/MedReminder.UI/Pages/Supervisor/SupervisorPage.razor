@@ -1,0 +1,147 @@
+@page "/pengawas"
+@page "/pengawas/pasien/{PatientId:long}"
+@implements IDisposable
+@inject ApiClient Api
+@inject Toasts Toasts
+@inject NavigationManager Nav
+
+<PageTitle>MedReminder Pengawas</PageTitle>
+<Topbar Sub="Pengawas">
+    @if (user is not null)
+    {
+        <span class="small muted">@user.Name</span>
+        <button class="btn btn-outline-secondary btn-sm" @onclick="Logout">Keluar</button>
+    }
+</Topbar>
+<main>
+    @if (!booted)
+    {
+        <p class="muted">Memuat…</p>
+    }
+    else if (user is null)
+    {
+        <AuthPanel Role="@Roles.Supervisor" LoginTitle="Masuk sebagai pengawas" RegisterTitle="Buat akun pengawas"
+                   LoginText="Pantau jadwal, stok obat, dan kepatuhan keluarga atau pasien yang kamu dampingi."
+                   RegisterText="Pantau jadwal, stok obat, dan kepatuhan keluarga atau pasien yang kamu dampingi."
+                   Points="Points" OnSignedIn="SignedIn" />
+    }
+    else if (error is not null)
+    {
+        <div class="card empty narrow">
+            <div class="art">@Icon("wifiOff")</div>
+            <p>@error</p>
+            <button class="btn btn-outline-secondary" @onclick="() => Load(false)">@Icon("refresh")Coba lagi</button>
+        </div>
+    }
+    else if (PatientId is null)
+    {
+        <Overview Data="overview" User="user" OnReload="() => Load(false)" />
+    }
+    else
+    {
+        <PatientDetail Data="detail" PatientId="PatientId.Value" Version="version" />
+    }
+</main>
+
+@code {
+    [Parameter] public long? PatientId { get; set; }
+
+    private const string Role = Roles.Supervisor;
+    private static readonly (string, string)[] Points =
+        [("alert", "Tahu langsung saat ada dosis terlewat"), ("box", "Pantau stok obat sebelum habis"), ("chart", "Lihat kepatuhan harian dan bulanan")];
+
+    private UserDto? user;
+    private bool booted;
+    private string? error;
+    private OverviewResponse? overview;
+    private PatientDetailResponse? detail;
+    private long? loadedFor;
+    private int version;
+    private Timer? timer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Api.Unauthorized += OnUnauthorized;
+        if (await Api.LoadToken(Role) is not null)
+        {
+            try
+            {
+                user = (await Api.Get<MeResponse>(Role, "auth/me")).User;
+                if (user.Role != Role) { await Api.SetToken(Role, null); user = null; }
+            }
+            catch (ApiException e) when (!e.Offline) { user = null; }
+            catch (ApiException e) { error = e.Message; }
+        }
+        booted = true;
+        // Dimuat ulang tiap menit
+        timer = new Timer(_ => _ = InvokeAsync(() => Load(true)), null, TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60));
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (user is not null && (loadedFor != (PatientId ?? 0) || (PatientId is null ? overview is null : detail is null))) await Load(false);
+    }
+
+    private async Task Load(bool quiet)
+    {
+        if (user is null) return;
+        var id = PatientId;
+        if (!quiet) { error = null; if (id is null) overview = null; else detail = null; StateHasChanged(); }
+        try
+        {
+            if (id is null) overview = await Api.Get<OverviewResponse>(Role, "supervisor/overview");
+            else detail = await Api.Get<PatientDetailResponse>(Role, $"supervisor/patients/{id}");
+            loadedFor = id ?? 0;
+            error = null;
+            version++;
+        }
+        catch (ApiException e) when (e.Status == 404 && id is not null)
+        {
+            Toasts.Show(e.Message, true);
+            Nav.NavigateTo("pengawas");
+        }
+        catch (ApiException e) when (!quiet || e.Status != 401)
+        {
+            if (user is not null) error = e.Message;
+        }
+        catch (ApiException) { }
+        StateHasChanged();
+    }
+
+    private async Task SignedIn((AuthResponse Response, bool Registered) r)
+    {
+        await Api.SetToken(Role, r.Response.Token);
+        user = r.Response.User;
+        overview = null;
+        detail = null;
+        loadedFor = null;
+        await Load(false);
+    }
+
+    private async Task Logout()
+    {
+        await Api.SetToken(Role, null);
+        user = null;
+        overview = null;
+        detail = null;
+        loadedFor = null;
+        if (PatientId is not null) Nav.NavigateTo("pengawas");
+    }
+
+    private void OnUnauthorized(string role)
+    {
+        if (role != Role) return;
+        _ = InvokeAsync(() =>
+        {
+            user = null;
+            Toasts.Show("Sesi berakhir. Silakan masuk lagi.", true);
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Api.Unauthorized -= OnUnauthorized;
+        timer?.Dispose();
+    }
+}

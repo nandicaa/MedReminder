@@ -1,0 +1,104 @@
+@* Tambah / ubah obat dengan pratinjau jam alarm dari aturan minum *@
+@inject PatientState S
+
+<Modal Title="@(Med is null ? "Tambah obat" : "Ubah obat")" OnClose="OnClose">
+    <form class="stack" novalidate @onsubmit="Save" @onsubmit:preventDefault>
+        <div><label for="m-name">Nama obat</label><input id="m-name" name="name" placeholder="Contoh: Amoksisilin" autofocus @bind="f.Name" @bind:event="oninput" /></div>
+        <div class="grid2 two">
+            <div>
+                <label for="m-type">Jenis</label>
+                <select id="m-type" name="type" @bind="f.Type">
+                    @foreach (var (k, v) in MedTypes.Labels) {<option value="@k">@v</option>}
+                </select>
+            </div>
+            <div><label for="m-unit">Satuan</label><input id="m-unit" name="unit" placeholder="Contoh: tablet 500 mg" @bind="f.Unit" @bind:event="oninput" /></div>
+        </div>
+        <div class="grid2 two">
+            <div>
+                <label for="m-rule">Aturan minum</label>
+                <input id="m-rule" class="big" name="rule" placeholder="3x1" autocomplete="off" @bind="f.Rule" @bind:event="oninput" />
+            </div>
+            <div><label for="m-first">Minum pertama</label><input id="m-first" class="big" name="first_time" type="time" value="@f.FirstTime" @oninput="e => f.FirstTime = HourMinute(e.Value)" /></div>
+        </div>
+        <span class="hint">Kali sehari × jumlah tiap minum. Contoh 3x1 atau 2x½.</span>
+        <div class="note rule-preview" aria-live="polite">
+            @{
+                var rule = Schedule.ParseRule(f.Rule);
+            }
+            @if (rule is null)
+            {
+                <span class="bad">Tulis aturan seperti 3x1: 3 kali sehari, 1 tiap minum. Maksimal 6 kali sehari.</span>
+            }
+            else if (!Schedule.IsTime(f.FirstTime))
+            {
+                @("Pilih jam minum pertama.")
+            }
+            else
+            {
+                var r = rule.Value;
+                var times = Schedule.RuleTimes(r.TimesPerDay, f.FirstTime!).ToList();
+                <strong class="pv-title">Alarm @(r.TimesPerDay) kali sehari, tiap @Schedule.IntervalText(r.TimesPerDay)</strong>
+                <div class="strip preview" style="grid-template-columns:repeat(@Math.Min(times.Count, 3),minmax(0,1fr))">
+                    @foreach (var t in times)
+                    {
+                        <div class="pocket @Tone(f.Name)"><span class="dome"><span class="pill @f.Type"></span></span><span class="t">@Fmt.Clock(t)</span></div>
+                    }
+                </div>
+                <p>Kamu tidak perlu mengisi jam satu per satu. Stok berkurang @Fmt.Q(r.QtyPerDose) setiap kali minum.</p>
+            }
+        </div>
+        <div class="grid2 two">
+            <div><label for="m-days">Lama minum (hari)</label><input id="m-days" name="duration_days" type="number" min="1" max="365" @bind="f.DurationDays" /></div>
+            <div><label for="m-stock">Stok sekarang</label><input id="m-stock" name="stock" type="number" min="0" step="0.5" @bind="f.Stock" /></div>
+        </div>
+        <div class="grid2 two">
+            <div><label for="m-start">Mulai tanggal</label><input id="m-start" name="start_date" type="date" value="@f.StartDate" @oninput="e => f.StartDate = e.Value?.ToString()" /></div>
+            <div><label for="m-min">Ingatkan saat stok tinggal</label><input id="m-min" name="min_stock" type="number" min="0" step="0.5" @bind="f.MinStock" /></div>
+        </div>
+        <div><label for="m-note">Catatan <span class="muted" style="font-weight:400">(opsional)</span></label><input id="m-note" name="note" placeholder="Contoh: sesudah makan" @bind="f.Note" @bind:event="oninput" /></div>
+        @if (Med is not null)
+        {
+            <p class="note">Kalau aturan, jam, atau tanggal diubah, jadwal mendatang dibuat ulang. Riwayat yang sudah lewat tidak berubah.</p>
+        }
+        <div class="err" role="alert">@error</div>
+        <button class="btn btn-primary btn-lg w-100" type="submit" disabled="@busy">@(Med is null ? "Simpan obat" : "Simpan perubahan")</button>
+    </form>
+</Modal>
+
+@code {
+    [Parameter] public MedicationDto? Med { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    /// <summary>Tersimpan; Edited true bila mengubah obat yang sudah ada.</summary>
+    [Parameter] public EventCallback<(MedicationResponse R, bool Edited)> OnSaved { get; set; }
+
+    private MedicationForm f = new();
+
+    // Blazor mengirim isi kolom jam sebagai "07:15:00"; yang dipakai hanya jam dan menit
+    private static string? HourMinute(object? v) => v?.ToString() is { Length: >= 5 } t ? t[..5] : v?.ToString();
+    private string? error;
+    private bool busy;
+
+    protected override void OnInitialized()
+    {
+        var m = Med;
+        f = m is null
+            ? new MedicationForm { Name = "", Type = MedTypes.Pill, Unit = "", Note = "", Rule = "3x1", FirstTime = "06:00", DurationDays = 7, StartDate = Schedule.Ymd(S.Fmt.Today), Stock = 30, MinStock = 5 }
+            : new MedicationForm { Name = m.Name, Type = m.Type, Unit = m.Unit, Note = m.Note ?? "", Rule = m.Rule, FirstTime = m.FirstTime, DurationDays = m.DurationDays, StartDate = m.StartDate, Stock = m.Stock, MinStock = m.MinStock };
+    }
+
+    private async Task Save()
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            var r = await S.SaveMedication(Med?.Id, f);
+            await OnSaved.InvokeAsync((r, Med is not null));
+        }
+        catch (ApiException e)
+        {
+            error = e.Message;
+            busy = false;
+        }
+    }
+}

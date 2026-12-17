@@ -1,0 +1,48 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+
+  <!--
+    Aplikasi Android pasien (.NET MAUI Blazor Hybrid).
+    Tampilan sama dengan aplikasi pasien di website (proyek MedReminder.UI), ditambah kemampuan Android
+    yang ditulis dalam C# di Platforms/Android: alarm AlarmManager, notifikasi layar penuh, kamera.
+    Butuh workload MAUI: dotnet workload install maui-android
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>MedReminder.Mobile</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCssItems>false</EnableDefaultCssItems>
+
+    <ApplicationTitle>MedReminder</ApplicationTitle>
+    <ApplicationId>id.medreminder.app</ApplicationId>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>1</ApplicationVersion>
+
+    <!-- Android 8.0 (API 26) ke atas -->
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <!-- Berkas APK yang bisa langsung dipasang (bukan .aab untuk Play Store) -->
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#0B6FC2" />
+    <MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#0B6FC2" BaseSize="128,128" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebView.Maui" Version="$(MauiVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MedReminder.Core\MedReminder.Core.csproj" />
+    <ProjectReference Include="..\MedReminder.UI\MedReminder.UI.csproj" />
+  </ItemGroup>
+
+</Project>

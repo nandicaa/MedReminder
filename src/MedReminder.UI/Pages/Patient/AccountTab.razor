@@ -1,0 +1,183 @@
+@* Menautkan pengawas, akun, uji suara dan kamera, keluar *@
+@{
+    var S = P.S;
+}
+<div class="stack">
+    <section class="band">
+        @Deco
+        <h1>Pengawas</h1>
+        <p class="sub-t">Keluarga atau perawat bisa melihat jadwal, stok, dan riwayat dosismu. Foto bukti tidak ikut terlihat.</p>
+        <div class="chips"><span class="chip-w">@Icon("users")@S.Links.Count pengawas tertaut</span></div>
+    </section>
+    <section class="card stack">
+        <form class="stack-sm" novalidate @onsubmit="P.On(LinkSupervisor)" @onsubmit:preventDefault>
+            <label for="l-email">Email akun pengawas</label>
+            <div class="mr-row" style="flex-wrap:nowrap">
+                <input id="l-email" name="email" type="email" placeholder="email@pengawas.com" disabled="@(!S.Online)" @bind="email" @bind:event="oninput" />
+                <button class="btn btn-primary" type="submit" disabled="@(!S.Online || busy)">Tautkan</button>
+            </div>
+            <span class="hint">Pengawas harus sudah mendaftar di <a href="pengawas" @onclick="P.On(P.OpenSupervisorSite)" @onclick:preventDefault>website pengawas</a>.</span>
+        </form>
+        <div class="err" role="alert">@error</div>
+        @if (S.Links.Count > 0)
+        {
+            <ul class="list">
+                @foreach (var l in S.Links)
+                {
+                    <li class="item @Tone(l.Name)" @key="l.Id">
+                        <div class="avatar">@Initials(l.Name)</div>
+                        <div><div class="name">@l.Name</div><div class="meta">@l.Email</div></div>
+                        <div class="acts"><button class="btn btn-outline-secondary btn-sm" @onclick="P.On(() => P.Unlink(l))">Lepas</button></div>
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            <div class="empty" style="padding:.5rem 0 0">@Illus("users")<p class="muted" style="margin-bottom:0">Belum ada pengawas yang ditautkan.</p></div>
+        }
+    </section>
+    <section class="card stack ring-card">
+        <div class="ring-head">
+            <span class="ring-ico">@Icon("music")</span>
+            <div><h3>Dering alarm</h3><p class="small muted">Pilih bunyi alarm yang paling mudah kamu dengar. Pilihan hanya berlaku di perangkat ini.</p></div>
+        </div>
+        @if (P.S.Platform.CanPickRingtone)
+        {
+            <div class="ring-now">
+                <span class="muted small">Nada sekarang</span>
+                <strong>@P.S.Platform.RingtoneName</strong>
+            </div>
+            <div class="grid2">
+                <button class="btn btn-primary" @onclick="P.On(PickRingtone)">@Icon("music")Pilih nada dering</button>
+                <button class="btn btn-outline-secondary" @onclick="P.On(ResetRingtone)">Pakai nada bawaan HP</button>
+            </div>
+            <p class="hint">Daftar nada diambil dari HP: nada alarm, nada dering, notifikasi, atau berkas musikmu sendiri.</p>
+        }
+        else
+        {
+            <div class="ring-list" role="radiogroup" aria-label="Nada dering">
+                @foreach (var (id, name, hint) in SoundPrefs.Presets)
+                {
+                    var on = P.S.Sound.Preset == id;
+                    <div class="ring-opt @(on ? "on" : "")">
+                        <button class="ring-pick" role="radio" aria-checked="@on" @onclick="P.On(() => ChoosePreset(id))">
+                            <span class="dot-r"></span>
+                            <span><strong>@name</strong><span class="small muted">@hint</span></span>
+                        </button>
+                        <button class="btn btn-outline-secondary btn-sm" aria-label="Dengar @name" data-mr-gesture="notify" @onclick="P.On(() => Preview(id))">@Icon("play")Dengar</button>
+                    </div>
+                }
+                @{ var file = P.S.Sound.Preset == FileId; }
+                <div class="ring-opt @(file ? "on" : "")">
+                    <button class="ring-pick" role="radio" aria-checked="@file" disabled="@(P.S.Sound.FileName is null)" @onclick="P.On(() => ChoosePreset(FileId))">
+                        <span class="dot-r"></span>
+                        <span><strong>Nada sendiri</strong><span class="small muted">@(P.S.Sound.FileName ?? "Unggah file audio (mp3, wav, ogg; maksimal 1,2 MB)")</span></span>
+                    </button>
+                    @if (P.S.Sound.FileName is not null)
+                    {
+                        <button class="btn btn-outline-secondary btn-sm" aria-label="Dengar nada sendiri" data-mr-gesture="notify" @onclick="P.On(() => Preview(FileId))">@Icon("play")Dengar</button>
+                    }
+                </div>
+            </div>
+            <div class="mr-row">
+                <label class="btn btn-outline-primary btn-sm ring-file" for="snd-file">@Icon("music")@(P.S.Sound.FileName is null ? "Pilih file audio" : "Ganti file audio")</label>
+                <input id="snd-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a" class="visually-hidden" @ref="fileInput" @onchange="ChooseFile" />
+                @if (P.S.Sound.FileName is not null)
+                {
+                    <button class="btn btn-outline-danger btn-sm" @onclick="P.On(RemoveFile)">@Icon("trash")Hapus file</button>
+                }
+            </div>
+            <label class="check"><input type="checkbox" checked="@P.S.Sound.Ramp" @onchange="e => SetRamp(e.Value is true)" />Volume naik pelan-pelan</label>
+        }
+        <label class="check"><input type="checkbox" checked="@P.S.Sound.Vibrate" @onchange="e => SetVibrate(e.Value is true)" />Getar saat alarm berbunyi</label>
+        <div class="err" role="alert">@soundError</div>
+    </section>
+    <section class="card stack">
+        <h3>Akun</h3>
+        <div class="mr-row @Tone(S.User!.Name)">
+            <div class="avatar">@Initials(S.User.Name)</div>
+            <div><strong>@S.User.Name</strong><div class="small muted">@S.User.Email</div></div>
+        </div>
+        <p class="small muted">Zona waktu jadwal: @S.User.Timezone</p>
+        @if (S.Api.Endpoint.Configurable)
+        {
+            <div class="spread"><span class="small muted">Server: @S.Api.Endpoint.DisplayAddress</span><button class="btn btn-outline-secondary btn-sm" @onclick="P.On(P.OpenServer)">Ubah</button></div>
+        }
+        <div class="grid2">
+            <button class="btn btn-outline-secondary" data-mr-gesture="notify" @onclick="P.On(P.TestSound)">@Icon("volume")Uji suara</button>
+            <button class="btn btn-outline-secondary" @onclick="P.On(() => P.OpenCamera(null))">@Icon("camera")Coba kamera</button>
+        </div>
+        <button class="btn btn-outline-danger" @onclick="P.On(P.Logout)">@Icon("logout")Keluar</button>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+    private string email = "";
+    private string? error;
+    private bool busy;
+
+    private const string FileId = "file";
+    private ElementReference fileInput;
+    private string? soundError;
+
+    private async Task Preview(string id)
+    {
+        await Task.Delay(150);
+        var ok = false;
+        await Mr.Quiet(async () => ok = await P.Mr.Beep(id, P.S.Sound.Ramp));
+        if (!ok) P.Toasts.Show("Ketuk sekali lagi untuk menyalakan suara.", true);
+    }
+
+    private async Task ChoosePreset(string id)
+    {
+        await P.S.SaveSound(p => p.Preset = id);
+        await Preview(id);
+    }
+
+    private async Task ChooseFile()
+    {
+        soundError = null;
+        var r = await P.Mr.SoundFromInput(fileInput);
+        if (!r.Ok) { soundError = r.Error; return; }
+        await P.S.SaveSound(p => { p.Preset = "file"; p.FileName = r.Name; });
+        P.Toasts.Show("Nada sendiri dipakai: " + r.Name);
+        await Preview("file");
+    }
+
+    private async Task RemoveFile()
+    {
+        await P.Mr.SoundClear();
+        await P.S.SaveSound(p => { if (p.Preset == "file") p.Preset = "bip"; p.FileName = null; });
+        P.Toasts.Show("File nada dihapus. Kembali memakai Bip.");
+    }
+
+    private Task SetRamp(bool on) => P.S.SaveSound(p => p.Ramp = on);
+    private async Task SetVibrate(bool on) { await P.S.SaveSound(p => p.Vibrate = on); StateHasChanged(); }
+
+    private async Task PickRingtone()
+    {
+        if (await P.S.Platform.PickRingtoneAsync()) P.Toasts.Show("Nada dering diganti: " + P.S.Platform.RingtoneName);
+    }
+
+    private async Task ResetRingtone()
+    {
+        await P.S.Platform.ResetRingtoneAsync();
+        P.Toasts.Show("Memakai nada alarm bawaan HP.");
+    }
+
+    private async Task LinkSupervisor()
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            var s = await P.S.Link(email);
+            email = "";
+            P.Toasts.Show($"{s.Name} sekarang bisa memantau dosismu");
+        }
+        catch (ApiException e) { error = e.Message; }
+        finally { busy = false; }
+    }
+}

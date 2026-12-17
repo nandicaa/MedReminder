@@ -1,0 +1,255 @@
+@* Layar "Hari ini": sapaan, satu hal yang harus dilakukan sekarang, jadwal hari ini (garis waktu), tujuh hari terakhir, langkah awal *@
+@{
+    var S = P.S;
+    var F = P.F;
+    var today = F.Today;
+    var dosesToday = S.Doses.Where(d => F.Day(d.ScheduledAt) == today).OrderBy(d => d.ScheduledAt).ToList();
+    var tomorrow = S.Doses.Where(d => F.Day(d.ScheduledAt) == today.AddDays(1)).ToList();
+    var taken = dosesToday.Count(d => d.Status == DoseStatus.Taken || S.Queued(d.Id));
+    var missed = dosesToday.Count(d => S.ShownStatus(d) == DoseStatus.Missed);
+    var low = S.Meds.Where(m => m.LowStock).ToList();
+    var dueNow = S.DueNow();
+    var hasMeds = S.Meds.Count > 0 || S.Doses.Count > 0;
+    var everTaken = taken > 0 || (S.History?.Summary.Taken ?? 0) > 0;
+}
+<div class="stack-lg">
+    <header class="hello">
+        <p class="day">@F.DayName(DateTime.UtcNow)</p>
+        <h1>@Greeting(F.Hour), @FirstName(S.User!.Name).</h1>
+        <p class="sum">@Summary(hasMeds, dosesToday.Count, taken, missed, dueNow.Count)</p>
+    </header>
+
+    @if (!hasMeds)
+    {
+        <SetupChecklist />
+        <HowItWorks Title="Yang terjadi saat jam minum tiba" />
+    }
+    else
+    {
+        @NowCard(dueNow)
+
+        @Plan(dosesToday, taken)
+
+        @foreach (var m in low)
+        {
+            <div class="banner sun">
+                <div class="msg">@Icon("box")<span><strong>Stok @m.Name @(m.Stock <= 0 ? "habis" : "tinggal " + Fmt.Q(m.Stock)).</strong> @(m.Stock > 0 ? $"Cukup sekitar {m.DaysLeft} hari lagi." : "Isi ulang agar bisa diminum.")</span></div>
+                <button class="btn btn-outline-secondary btn-sm" @onclick="P.On(() => P.OpenRefill(m))">Isi ulang</button>
+            </div>
+        }
+
+        @if (S.History is not null)
+        {
+            @Week(dosesToday)
+        }
+
+        <SetupChecklist />
+
+        @if (!everTaken)
+        {
+            <HowItWorks Title="Yang terjadi saat jam minum tiba" />
+        }
+
+        @if (tomorrow.Count > 0)
+        {
+            <section class="plan" aria-labelledby="tmr-title">
+                <div class="plan-head"><h2 id="tmr-title">Besok</h2><span class="plan-count">@tomorrow.Count dosis</span></div>
+                <ol class="tl quiet">
+                    @foreach (var d in tomorrow.OrderBy(x => x.ScheduledAt)) { @TimelineItem(d, 0, true) }
+                </ol>
+            </section>
+        }
+
+        <p class="small muted" style="text-align:center">@(P.Native ? "Alarm dijadwalkan di HP dan tetap berbunyi walau aplikasi ditutup" : "Alarm berbunyi selama halaman ini terbuka"), diulang tiap 5 menit selama 30 menit.</p>
+    }
+</div>
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+    private bool loadingHistory;
+
+    // Riwayat 30 hari dipakai untuk tujuh hari terakhir dan hitungan hari berturut-turut
+    protected override async Task OnParametersSetAsync()
+    {
+        if (P.S.History is null && P.S.HistoryError is null && !loadingHistory && P.S.Online)
+        {
+            loadingHistory = true;
+            await P.S.LoadHistory();
+            loadingHistory = false;
+        }
+    }
+
+    private static string Summary(bool hasMeds, int total, int taken, int missed, int due)
+    {
+        if (!hasMeds) return "Belum ada obat. Tambahkan obat pertamamu, lalu MedReminder yang mengingatkan.";
+        if (total == 0) return "Hari ini tidak ada jadwal minum obat.";
+        if (due > 0) return due == 1 ? "Ada obat yang harus diminum sekarang." : $"Ada {due} obat yang harus diminum sekarang.";
+        if (taken == total) return "Semua obat hari ini sudah diminum. Terima kasih sudah teratur.";
+        var left = total - taken - missed;
+        return taken == 0 ? $"Hari ini ada {total} dosis. Alarm akan berbunyi pada jamnya." : $"{taken} dari {total} dosis sudah diminum, tinggal {left} lagi.";
+    }
+
+    // Jadwal hari ini: garis waktu dari pagi ke malam, dengan penanda "Sekarang" di antara yang sudah lewat dan yang akan datang
+    private RenderFragment Plan(List<DoseDto> doses, int taken) => __builder =>
+    {
+        var F = P.F;
+        var now = DateTime.UtcNow;
+        var missed = doses.Count(d => P.S.ShownStatus(d) == DoseStatus.Missed);
+        var nowIdx = doses.FindIndex(d => d.ScheduledAt > now && P.S.ShownStatus(d) != "due");
+        <section class="plan" aria-labelledby="plan-title">
+            <div class="plan-head">
+                <h2 id="plan-title">Jadwal hari ini</h2>
+                @if (doses.Count > 0) {<span class="plan-count"><b>@taken</b> dari @doses.Count diminum</span>}
+            </div>
+            @if (doses.Count == 0)
+            {
+                <p class="plan-empty">Tidak ada obat yang perlu diminum hari ini.</p>
+            }
+            else
+            {
+                <div class="plan-bar" role="img" aria-label="@taken dari @doses.Count dosis diminum, @missed terlewat">
+                    @foreach (var d in doses)
+                    {
+                        var st = P.S.ShownStatus(d);
+                        <i class="seg-@(st == "antre" ? "diminum" : st)" @key="d.Id"></i>
+                    }
+                </div>
+                <ol class="tl">
+                    @for (var k = 0; k < doses.Count; k++)
+                    {
+                        if (k == nowIdx)
+                        {
+                            <li class="tl-now" aria-label="Sekarang pukul @F.Hm(now)" style="--i:@k"><span>Sekarang<b>@F.Hm(now)</b></span></li>
+                        }
+                        @TimelineItem(doses[k], k)
+                    }
+                    @if (nowIdx < 0)
+                    {
+                        <li class="tl-now end" aria-label="Sekarang pukul @F.Hm(now)" style="--i:@doses.Count"><span>Sekarang<b>@F.Hm(now)</b></span></li>
+                    }
+                </ol>
+            }
+        </section>
+    };
+
+    private RenderFragment TimelineItem(DoseDto d, int k, bool quiet = false) => __builder =>
+    {
+        var st = P.S.ShownStatus(d);
+        var type = P.S.MedOf(d)?.Type ?? MedTypes.Pill;
+        var node = st switch { "diminum" => "check", "antre" => "refresh", "terlewat" => "x", "due" => "bell", _ => type == MedTypes.Bottle ? "bottle" : "pill" };
+        <li class="tl-item st-@st @Tone(d.Medication)" style="--i:@k" @key="d.Id">
+            <span class="tl-time">@P.F.Hm(d.ScheduledAt)</span>
+            <span class="tl-node" aria-hidden="true">@Icon(node)</span>
+            <div class="tl-body">
+                <strong>@d.Medication</strong>
+                <span>@PatientState.DoseLabel(d)@(d.Note is null ? "" : ", " + d.Note)</span>
+            </div>
+            <div class="tl-act">
+                @if (st == "due")
+                {
+                    <button class="btn btn-warning btn-sm" aria-label="Minum @d.Medication sekarang: ambil swafoto" @onclick="P.On(() => P.OpenCamera(d.Id))">@Icon("camera")Minum</button>
+                }
+                else if (P.S.PhotoIds.Contains(d.Id))
+                {
+                    <button class="icon-btn" aria-label="Lihat foto bukti @d.Medication pukul @P.F.Hm(d.ScheduledAt)" @onclick="P.On(() => P.ViewPhoto(d.Id))">@Icon("image")</button>
+                }
+                else if (!quiet)
+                {
+                    @Chip(st)
+                }
+            </div>
+        </li>
+    };
+
+    private RenderFragment Row(DoseDto d) => __builder =>
+    {
+        var st = P.S.ShownStatus(d);
+        <DoseRow @key="d.Id" Dose="d" Status="@st">
+            <Info><span>@PatientState.DoseLabel(d)</span>@Chip(st)</Info>
+        </DoseRow>
+    };
+
+    // Tujuh hari terakhir: bulat biru = semua diminum, setengah = ada yang terlewat, merah = semua terlewat
+    private RenderFragment Week(List<DoseDto> dosesToday) => __builder =>
+    {
+        var F = P.F;
+        var (streak, week) = P.S.Streak();
+        <section class="card week" aria-label="Tujuh hari terakhir">
+            <div class="streak">
+                @if (streak >= 2)
+                {
+                    <b>@streak hari berturut-turut</b><span>tanpa dosis terlewat. Pertahankan.</span>
+                }
+                else if (streak == 1)
+                {
+                    <b>Hari pertama tanpa terlewat</b><span>Lanjutkan besok supaya hitungannya bertambah.</span>
+                }
+                else
+                {
+                    <b>Mulai hitungan baru hari ini</b><span>Setiap hari tanpa dosis terlewat menambah hitungan.</span>
+                }
+            </div>
+            <WeekDots Week="week" Today="F.Today" />
+        </section>
+    };
+
+    private RenderFragment NowCard(List<DoseDto> due) => __builder =>
+    {
+        var S = P.S;
+        var F = P.F;
+        var now = DateTime.UtcNow;
+        if (due.Count > 0)
+        {
+            var d = due[0];
+            var leftSpan = d.ScheduledAt + Schedule.Window - now;
+            var left = Math.Max(1, (int)Math.Ceiling(leftSpan.TotalMinutes));
+            var pct = Math.Clamp(leftSpan.TotalMinutes / Schedule.WindowMinutes * 100, 0, 100);
+            var others = due.Skip(1).ToList();
+            <section class="now due" aria-live="polite">
+                <div class="now-top">
+                    <span class="label">@Icon("bell")Minum sekarang</span>
+                    <span class="left">Sisa <b>@left</b> menit</span>
+                </div>
+                <div class="now-main">
+                    <div class="timer" role="progressbar" aria-label="Sisa waktu minum" aria-valuemin="0" aria-valuemax="30" aria-valuenow="@left">
+                        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="trk" cx="60" cy="60" r="52" /><circle class="val" cx="60" cy="60" r="52" pathLength="100" style="stroke-dashoffset:@((100 - pct).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))" /></svg>
+                        <span class="time">@F.Hm(d.ScheduledAt)</span>
+                    </div>
+                    <div class="meds">
+                        <strong>@d.Medication</strong>
+                        <span>@PatientState.DoseLabel(d)@(d.Note is null ? "" : ", " + d.Note)</span>
+                        @foreach (var o in others) {<span class="also">+ @o.Medication, @PatientState.DoseLabel(o)</span>}
+                    </div>
+                </div>
+                <button class="btn btn-outline-secondary btn-lg w-100" @onclick="P.On(() => P.OpenCamera(d.Id))">@Icon("camera")Ambil foto dan konfirmasi</button>
+                <ol class="mini-flow" aria-label="Cara konfirmasi">
+                    <li><b>1</b>Pegang obatnya</li><li><b>2</b>Ikuti pose</li><li><b>3</b>Foto, selesai</li>
+                </ol>
+                <p class="foot">Batas pukul @F.Hm(d.ScheduledAt + Schedule.Window). Setelah itu dosis tercatat terlewat.</p>
+            </section>
+            return;
+        }
+        var next = S.Doses.Where(x => x.Status == DoseStatus.Scheduled && x.ScheduledAt > now).OrderBy(x => x.ScheduledAt).FirstOrDefault();
+        if (next is not null)
+        {
+            var same = S.Doses.Where(x => x.ScheduledAt == next.ScheduledAt).ToList();
+            var isToday = F.Day(next.ScheduledAt) == F.Today;
+            <section class="now next">
+                <div class="now-top"><span class="label">@Icon("clock")Berikutnya</span><span class="left">@Fmt.Until(next.ScheduledAt)</span></div>
+                <div class="time">@F.Hm(next.ScheduledAt)</div>
+                <div class="meds">
+                    @foreach (var x in same)
+                    {
+                        <strong>@x.Medication</strong><span>@PatientState.DoseLabel(x)@(x.Note is null ? "" : ", " + x.Note)</span>
+                    }
+                </div>
+                <p class="foot">@Icon("bell")@(isToday ? "Hari ini" : F.DayName(next.ScheduledAt)). Tidak perlu membuka aplikasi, alarm akan memanggilmu.</p>
+            </section>
+            return;
+        }
+        <section class="now quiet">
+            <div class="now-top"><span class="label">@Icon("check")Tidak ada jadwal</span></div>
+            <div class="meds" style="margin-top:.8rem"><strong>Tidak ada obat dalam 7 hari ke depan</strong><span>Tambahkan obat baru kalau dokter memberi resep lagi.</span></div>
+        </section>
+    };
+}

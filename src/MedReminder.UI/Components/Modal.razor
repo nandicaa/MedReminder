@@ -1,0 +1,24 @@
+@* Jendela di atas halaman. Klik latar tidak menutup (supaya isian tidak hilang); tutup lewat tombol atau Esc. *@
+<div class="overlay">
+    <div class="mr-modal @Class" role="dialog" aria-modal="true" aria-label="@Label">
+        @if (Title is not null)
+        {
+            <div class="modal-head">
+                <h2>@Title</h2>
+                @if (OnClose.HasDelegate)
+                {
+                    <button type="button" class="icon-btn" aria-label="Tutup" @onclick="OnClose">@Icon("x")</button>
+                }
+            </div>
+        }
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Class { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

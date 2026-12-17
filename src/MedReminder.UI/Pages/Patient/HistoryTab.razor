@@ -1,0 +1,114 @@
+@* Riwayat: hitungan tanpa terlewat, kepatuhan 30 hari, dosis terakhir, grafik 14 hari, ekspor CSV, hapus foto *@
+@{
+    var S = P.S;
+    var F = P.F;
+}
+@if (S.History is null && S.HistoryError is null)
+{
+    <p class="muted">Memuat riwayat…</p>
+}
+else if (S.HistoryError is not null)
+{
+    <div class="card empty">
+        <div class="art">@Icon("wifiOff")</div>
+        <p>@S.HistoryError</p>
+        <button class="btn btn-outline-secondary" @onclick="P.On(Reload)">@Icon("refresh")Muat ulang</button>
+    </div>
+}
+else
+{
+    var h = S.History!;
+    var pct = h.Summary.Adherence;
+    var days = Enumerable.Range(0, 14).Select(i => F.Today.AddDays(i - 13)).Select(day =>
+    {
+        var list = h.Doses.Where(d => F.Day(d.ScheduledAt) == day).ToList();
+        var ok = list.Count(d => d.Status == DoseStatus.Taken);
+        return (Day: day, Pct: list.Count > 0 ? (int?)Math.Round(ok * 100.0 / list.Count, MidpointRounding.AwayFromZero) : null);
+    }).ToList();
+    var nPhotos = S.PhotoIds.Count;
+    var (streak, week) = S.Streak();
+    var toWeek = 7 - streak;
+    <div class="stack">
+        <section class="card streak-card" aria-label="Hitungan tanpa dosis terlewat">
+            <p class="small muted">Hitungan tanpa dosis terlewat</p>
+            <h1>@(streak >= 2 ? $"{streak} hari berturut-turut" : streak == 1 ? "Hari pertama" : "Mulai hari ini")</h1>
+            <p>@(streak >= 7 ? "Sudah lebih dari seminggu tanpa terlewat. Luar biasa." : streak >= 1 ? $"Pertahankan sampai {F.Today.AddDays(toWeek).ToString("dddd", Fmt.Id)} untuk genap seminggu." : "Setiap hari tanpa dosis terlewat menambah hitungan.")</p>
+            <div class="week"><WeekDots Week="week" Today="F.Today" /></div>
+        </section>
+        <section class="grid2 two tiles">
+            <div class="tile ok"><strong>@(pct is null ? "–" : pct + "%")</strong><span>kepatuhan 30 hari</span></div>
+            <div class="tile @(h.Summary.Missed > 0 ? "miss" : "calm")"><strong>@h.Summary.Missed</strong><span>dosis terlewat 30 hari</span></div>
+        </section>
+        <section class="card hist">
+            @if (h.Doses.Count > 0)
+            {
+                <ul class="hist-list">
+                    @foreach (var d in h.Doses.Take(30))
+                    {
+                        var day = F.Day(d.ScheduledAt);
+                        var when = day == F.Today ? "Hari ini" : day == F.Today.AddDays(-1) ? "Kemarin" : day.ToString("dddd, d MMMM", Fmt.Id);
+                        <li class="st-@d.Status" @key="d.Id">
+                            <strong class="tm">@F.Hm(d.ScheduledAt)</strong>
+                            <div class="mid">
+                                <strong>@d.Medication</strong>
+                                <span class="small muted">@when@(d.Pose is not null && d.Status == DoseStatus.Taken ? ", pose " + d.Pose.ToLowerInvariant() : "")</span>
+                                <span class="chips">@Chip(d.Status)@if (Flagged(d)) {<span class="chip terlewat">@Icon("alert")@FlagText(d.PoseCheck, d.MedCheck)</span>}</span>
+                            </div>
+                            <div class="end">
+                                @if (S.PhotoIds.Contains(d.Id))
+                                {
+                                    <button class="icon-btn" aria-label="Lihat foto bukti" @onclick="P.On(() => P.ViewPhoto(d.Id))">@Icon("image")</button>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <p class="muted">Belum ada dosis yang selesai.</p>
+            }
+        </section>
+        <section class="card">
+            <div class="spread"><h3>14 hari terakhir</h3><span class="tiny muted">Garis putus-putus: tidak ada jadwal</span></div>
+            <div class="bars" style="margin-top:1rem">
+                @foreach (var d in days)
+                {
+                    <div class="b @(d.Pct is null ? "none" : d.Pct < 80 ? "low" : "")" title="@Schedule.Ymd(d.Day): @(d.Pct is null ? "tidak ada dosis" : d.Pct + "%")"><span style="height:@(d.Pct ?? 0)%"></span></div>
+                }
+            </div>
+            <div class="barlabels">@foreach (var d in days) {<span>@d.Day.Day</span>}</div>
+        </section>
+        <div class="grid2">
+            <button class="btn btn-outline-secondary" disabled="@(h.Doses.Count == 0)" @onclick="P.On(Export)">@Icon("download")Ekspor CSV</button>
+            <button class="btn btn-outline-danger" disabled="@(nPhotos == 0)" @onclick="P.On(P.DeletePhotos)">@Icon("trash")Hapus @nPhotos foto bukti</button>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+    private bool loading;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (P.S.History is null && P.S.HistoryError is null && !loading)
+        {
+            loading = true;
+            await P.S.LoadHistory();
+            loading = false;
+        }
+    }
+
+    private async Task Reload()
+    {
+        P.S.ResetHistory();
+        await P.S.LoadHistory();
+    }
+
+    private async Task Export()
+    {
+        await P.S.ExportCsv();
+        P.Toasts.Show("Riwayat diekspor");
+    }
+}

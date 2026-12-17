@@ -1,0 +1,27 @@
+@* Halaman MedReminder:  /  (halaman awal),  /pasien  (aplikasi pasien),  /pengawas  (website pengawas) *@
+@inject ClientContext Client
+
+<Router AppAssembly="typeof(Routes).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        <main>
+            <div class="card empty narrow">
+                @Illus()
+                <h2>Halaman tidak ditemukan</h2>
+                <p class="muted">Alamat ini tidak ada di MedReminder.</p>
+                <a class="btn btn-primary" href="">Ke halaman awal</a>
+            </div>
+        </main>
+    </NotFound>
+</Router>
+<ToastHost />
+
+@code {
+    /// <summary>Alamat IP browser (diisi server), untuk batas percobaan masuk.</summary>
+    [Parameter] public string? ClientIp { get; set; }
+
+    protected override void OnParametersSet() => Client.Ip ??= ClientIp;
+}

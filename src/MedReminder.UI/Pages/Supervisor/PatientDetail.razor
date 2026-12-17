@@ -1,0 +1,212 @@
+@* Detail satu pasien: kepatuhan, jadwal hari ini, obat, grafik 14 hari, riwayat dosis dengan filter *@
+@inject ApiClient Api
+
+@if (Data is null)
+{
+    <p class="muted">Memuat data pasien…</p>
+}
+else
+{
+    var p = Data.Patient;
+    var F = Fmt.For(p.Timezone);
+    var now = DateTime.UtcNow;
+    var low = Data.Medications.Count(m => m.LowStock);
+    <div class="stack-lg">
+        <div><a class="btn btn-sm btn-link" href="pengawas" style="margin-left:-.6rem">@Icon("back")Semua pasien</a></div>
+        <section class="band">
+            @Deco
+            <div class="page-head @Tone(p.Name)">
+                <div class="avatar" style="border:3px solid rgba(255,255,255,.5)">@Initials(p.Name)</div>
+                <div><h1>@p.Name</h1><p class="sub-t">@p.Email · jam menurut zona waktu pasien (@p.Timezone)</p></div>
+            </div>
+        </section>
+        <div class="kpis">
+            <div class="kpi"><div class="ki ok">@Icon("check")</div><div class="v">@Pct(Data.Week.Adherence)</div><div class="l">Kepatuhan 7 hari (@Data.Week.Taken dari @Data.Week.Total)</div></div>
+            <div class="kpi"><div class="ki">@Icon("calendar")</div><div class="v">@Pct(Data.Month.Adherence)</div><div class="l">Kepatuhan 30 hari (@Data.Month.Taken dari @Data.Month.Total)</div></div>
+            <div class="kpi @(Data.Week.Missed > 0 ? "warn" : "")"><div class="ki miss">@Icon("x")</div><div class="v">@Data.Week.Missed</div><div class="l">Terlewat 7 hari</div></div>
+            <div class="kpi @(low > 0 ? "warn" : "")"><div class="ki sun">@Icon("box")</div><div class="v">@low</div><div class="l">Obat dengan stok menipis</div></div>
+        </div>
+        <div class="cols">
+            <section class="card">
+                <h3>Jadwal hari ini</h3>
+                @if (Data.Today.Count > 0)
+                {
+                    <ul class="list rail" style="margin-top:.6rem">
+                        @foreach (var d in Data.Today)
+                        {
+                            var st = d.Status == DoseStatus.Scheduled && now >= d.ScheduledAt ? "due" : d.Status;
+                            <li class="item st-@st @Tone(d.Medication) @(st is "diminum" or "terlewat" ? "done" : "")" @key="d.Id">
+                                <div class="when">@F.Hm(d.ScheduledAt)</div><div class="dotcol"><i></i></div>
+                                <div>
+                                    <div class="name">@d.Medication</div>
+                                    <div class="meta"><span>@Fmt.Q(d.QtyPerDose) @d.Unit</span>@Chip(st, st == "due" ? "Sedang jatuh tempo" : null)@if (d.Status == DoseStatus.Taken && d.DeviceTime is not null) {<span>pukul @F.Hm(d.DeviceTime)</span>}</div>
+                                </div>
+                                <div></div>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="muted" style="margin-top:.5rem">Tidak ada jadwal hari ini.</p>
+                }
+            </section>
+            <section class="card">
+                <div class="spread"><h3>Kepatuhan 14 hari</h3><span class="tiny muted">Garis putus-putus: tidak ada jadwal</span></div>
+                <div class="bars" style="margin-top:1rem">
+                    @foreach (var d in Data.Daily)
+                    {
+                        <div class="b @(d.Adherence is null ? "none" : d.Adherence < 80 ? "low" : "")" title="@d.Date: @(d.Adherence is null ? "tidak ada dosis" : $"{d.Adherence}% ({d.Taken} dari {d.Total})")"><span style="height:@(d.Adherence ?? 0)%"></span></div>
+                    }
+                </div>
+                <div class="barlabels">@foreach (var d in Data.Daily) {<span>@int.Parse(d.Date[8..])</span>}</div>
+            </section>
+        </div>
+        <section>
+            <div class="section-title" style="margin-top:0"><h2>Obat</h2><span class="small muted">@Data.Medications.Count aktif</span></div>
+            @if (Data.Medications.Count > 0)
+            {
+                <div>
+                    @foreach (var m in Data.Medications)
+                    {
+                        <div class="med-card @Tone(m.Name)" @key="m.Id">
+                            <div class="med">
+                                <div class="med-ico @m.Type">@MedIcon(m.Type)</div>
+                                <div>
+                                    <div class="spread" style="align-items:flex-start">
+                                        <div><h3>@m.Name</h3><p class="small muted">@Fmt.Q(m.QtyPerDose) @m.Unit · @(m.TimesPerDay)x sehari, tiap @m.Interval@(m.Note is null ? "" : " · " + m.Note)</p></div>
+                                        @if (m.LowStock) {<span class="chip due">@Icon("box")Stok menipis</span>}
+                                    </div>
+                                    <div class="times">@foreach (var t in m.ScheduleTimes) {<span class="chip tone-chip">@Icon("clock")@Fmt.Clock(t)</span>}</div>
+                                    <div class="meter @MeterClass(m)"><span style="width:@StockPct(m)%"></span></div>
+                                    <p class="small muted">Stok @Fmt.Q(m.Stock), cukup sekitar @m.DaysLeft hari · @Fmt.Date(Schedule.ParseDate(m.StartDate)) sampai @Fmt.Date(Schedule.ParseDate(m.EndDate))</p>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="card"><p class="muted">Pasien belum menambahkan obat.</p></div>
+            }
+        </section>
+
+        <section>
+            <div class="section-title" style="margin-top:0"><h2>Riwayat dosis</h2>@if (history is not null) {<span class="small muted">@history.Doses.Count@(history.Doses.Count == 100 ? "+" : "") dosis</span>}</div>
+            <form class="filters" @onsubmit:preventDefault>
+                <select aria-label="Periode" @bind="days" @bind:after="LoadHistory">
+                    <option value="7">7 hari</option><option value="30">30 hari</option><option value="90">90 hari</option>
+                </select>
+                <select aria-label="Status" @bind="status" @bind:after="LoadHistory">
+                    <option value="">Semua status</option><option value="diminum">Diminum</option><option value="terlewat">Terlewat</option>
+                </select>
+                <select aria-label="Obat" @bind="medId" @bind:after="LoadHistory">
+                    <option value="">Semua obat</option>
+                    @foreach (var m in history?.Medications ?? []) {<option value="@m.Id">@m.Name@(m.Active ? "" : " (dihapus)")</option>}
+                </select>
+                <label class="check" style="margin:0"><input type="checkbox" @bind="warningOnly" @bind:after="LoadHistory" /> Ada catatan jam perangkat</label>
+            </form>
+            @if (historyError is not null)
+            {
+                <p class="err">@historyError</p>
+            }
+            else if (history is null)
+            {
+                <p class="muted">Memuat riwayat…</p>
+            }
+            else if (history.Doses.Count == 0)
+            {
+                <div class="card"><p class="muted">Tidak ada dosis yang cocok dengan pilihan ini.</p></div>
+            }
+            else
+            {
+                <div class="tablewrap">
+                    <table>
+                        <thead><tr><th>Jadwal</th><th>Obat</th><th>Status</th><th>Swafoto</th><th>Diterima server</th><th>Catatan</th></tr></thead>
+                        <tbody>
+                            @foreach (var d in history.Doses)
+                            {
+                                <tr class="@(d.Status == DoseStatus.Missed ? "r-miss" : Flagged(d) || d.Warning is not null ? "r-warn" : "")" @key="d.Id">
+                                    <td><strong>@F.Hm(d.ScheduledAt)</strong><br /><span class="small muted">@F.Date(d.ScheduledAt)</span></td>
+                                    <td><strong>@d.Medication</strong><br /><span class="small muted">@Fmt.Q(d.QtyPerDose) @d.Unit</span></td>
+                                    <td>@Chip(d.Status)</td>
+                                    <td>
+                                        @if (d.Status == DoseStatus.Taken)
+                                        {
+                                            @($"Pukul {F.Hm(d.DeviceTime)}")
+                                            @if (d.Pose is not null) {<br /><span class="small muted">Pose: @d.Pose</span>}
+                                            <br /><span class="small muted">@CheckSummary(d)</span>
+                                            @if (Flagged(d))
+                                            {
+                                                <br /><span class="small flag">@Icon("alert")Ditandai: @FlagText(d.PoseCheck, d.MedCheck)</span>
+                                            }
+                                            @if (d.Analysis is not null)
+                                            {
+                                                <br /><span class="small">@Icon("image") @d.Analysis @if (d.AnalysisConfidence is int c) {<span class="chip @(c >= 60 ? "diminum" : "due")">@c%</span>}</span>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="muted">Tidak ada</span>
+                                        }
+                                    </td>
+                                    <td>@if (d.ServerTime is not null) {@F.Dt(d.ServerTime)} else {<span class="muted">–</span>}</td>
+                                    <td>@if (d.Warning is not null) {@d.Warning} else {<span class="muted">–</span>}</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <p class="tiny muted" style="margin-top:.6rem">Foto bukti hanya tersimpan di perangkat pasien. Analisis obat adalah saran otomatis dengan tingkat keyakinan, bukan bukti obat ditelan. Maksimal 100 dosis terbaru ditampilkan.</p>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [Parameter] public PatientDetailResponse? Data { get; set; }
+    [Parameter] public long PatientId { get; set; }
+    /// <summary>Naik setiap data dimuat ulang, supaya riwayat ikut dimuat ulang.</summary>
+    [Parameter] public int Version { get; set; }
+
+    private PatientDosesResponse? history;
+    private string? historyError;
+    private int days = 30;
+    private string status = "";
+    private string medId = "";
+    private bool warningOnly;
+    private long loadedPatient;
+    private int loadedVersion = -1;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (PatientId != loadedPatient)
+        {
+            loadedPatient = PatientId;
+            days = 30; status = ""; medId = ""; warningOnly = false;
+            history = null;
+        }
+        if (Data is not null && Version != loadedVersion)
+        {
+            loadedVersion = Version;
+            await LoadHistory();
+        }
+    }
+
+    private static string Pct(int? v) => v is null ? "–" : v + "%";
+
+    private async Task LoadHistory()
+    {
+        var q = $"days={days}";
+        if (status.Length > 0) q += "&status=" + Uri.EscapeDataString(status);
+        if (medId.Length > 0) q += "&medication_id=" + Uri.EscapeDataString(medId);
+        if (warningOnly) q += "&warning=1";
+        try
+        {
+            history = await Api.Get<PatientDosesResponse>(Roles.Supervisor, $"supervisor/patients/{PatientId}/doses?{q}");
+            historyError = null;
+        }
+        catch (ApiException e) { historyError = e.Message; }
+    }
+}

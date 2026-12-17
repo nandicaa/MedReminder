@@ -1,0 +1,73 @@
+@page "/"
+@inject IAppPlatform Platform
+@inject NavigationManager Nav
+
+@* Halaman awal: apa itu MedReminder, alurnya dari awal sampai pengawas melihat, lalu pilih peran *@
+<PageTitle>MedReminder</PageTitle>
+<Topbar Home="false" />
+<main>
+    <section class="home-hero">
+        <div>
+            <h1>Pengingat minum obat yang memastikan obatnya benar-benar diminum</h1>
+            <p class="lede">Alarm berbunyi di jam minum. Pasien berswafoto sambil memegang obat. Keluarga atau perawat langsung melihat bahwa dosisnya sudah diminum, atau terlewat.</p>
+            <div class="cta"><a class="btn btn-primary btn-lg" href="pasien">@Icon("pill")Saya pasien</a><a class="btn btn-lg btn-outline-primary" href="pengawas">@Icon("users")Saya pengawas</a></div>
+        </div>
+        <div class="demo-wrap" aria-hidden="true">
+            <span class="float f1">@Icon("bell")<span>Alarm 08.00</span></span>
+            <span class="float f2">@Icon("check")<span>Foto terkonfirmasi</span></span>
+            <span class="float f3">@Icon("users")<span>Pengawas melihat</span></span>
+        <div class="demo">
+            <div class="scr">
+                <div class="hi">Selamat pagi, Budi.</div>
+                <div class="card-due">
+                    <div class="r">
+                        <div class="tm"><svg viewBox="0 0 120 120"><circle class="t1" cx="60" cy="60" r="52" /><circle class="t2" cx="60" cy="60" r="52" pathLength="100" /></svg>08.00</div>
+                        <div><span style="font-size:.8rem;font-weight:800">Minum sekarang</span><b>Amoksisilin</b><span style="font-size:.85rem">1 kapsul 500 mg</span></div>
+                    </div>
+                    <div class="go">Ambil foto dan konfirmasi</div>
+                </div>
+                <div class="rows">
+                    <div class="rw done"><span class="t">07.00</span><i></i><span>Metformin</span></div>
+                    <div class="rw due"><span class="t">08.00</span><i></i><span>Amoksisilin</span></div>
+                    <div class="rw"><span class="t">15.00</span><i></i><span>Metformin</span></div>
+                </div>
+            </div>
+        </div>
+        </div>
+    </section>
+
+    <section class="journey" aria-labelledby="j-title">
+        <h2 id="j-title">Begini alurnya</h2>
+        <p class="sub">Cukup diatur sekali. Setelah itu setiap jadwal minum berjalan sendiri.</p>
+        <ol>
+            <li><span class="k">@Icon("plus")</span><span class="who">Pasien, sekali saja</span><strong>Tambah obat</strong><p>Tulis aturan minum seperti 3x1 dan jam pertama. Jam alarm dihitung otomatis.</p></li>
+            <li class="hot"><span class="k">@Icon("bell")</span><span class="who">Setiap jam minum</span><strong>Alarm berbunyi</strong><p>Diulang tiap 5 menit selama 30 menit, walau aplikasi ditutup di Android.</p></li>
+            <li class="hot"><span class="k">@Icon("camera")</span><span class="who">Pasien</span><strong>Swafoto sambil memegang obat</strong><p>Ikuti pose acak di layar. Fotonya tetap di HP pasien.</p></li>
+            <li class="ok"><span class="k">@Icon("users")</span><span class="who">Pengawas</span><strong>Melihat hasilnya</strong><p>Dosis diminum, terlewat, dan stok menipis tampil di website pengawas.</p></li>
+        </ol>
+    </section>
+
+    <div class="choices">
+        <a class="choice" href="pasien">
+            <span class="ico">@Icon("pill")</span>
+            <h2>Saya pasien</h2>
+            <ul><li>Catat obat dan jadwal minum</li><li>Dengar alarm, konfirmasi dengan swafoto</li><li>Lihat riwayat dan hitungan hari</li></ul>
+            <span class="go">Buka aplikasi pasien</span>
+        </a>
+        <a class="choice alt" href="pengawas">
+            <span class="ico">@Icon("users")</span>
+            <h2>Saya pengawas</h2>
+            <ul><li>Pantau beberapa pasien sekaligus</li><li>Lihat dosis terlewat dan stok menipis</li><li>Buka riwayat lengkap tiap pasien</li></ul>
+            <span class="go">Buka website pengawas</span>
+        </a>
+    </div>
+    <p class="home-foot">Pasien juga bisa memakai aplikasi Android supaya alarm tetap berbunyi walau HP terkunci.</p>
+</main>
+
+@code {
+    protected override void OnInitialized()
+    {
+        // Di aplikasi Android halaman awal tidak dipakai: langsung ke aplikasi pasien
+        if (Platform.IsNative) Nav.NavigateTo("pasien", replace: true);
+    }
+}

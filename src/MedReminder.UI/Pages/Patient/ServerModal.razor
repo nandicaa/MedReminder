@@ -1,0 +1,47 @@
+@* Aplikasi Android: alamat server MedReminder (hosting atau komputer di jaringan yang sama) *@
+@inject ApiClient Api
+@inject Toasts Toasts
+
+<Modal Title="Alamat server" OnClose="OnClose">
+    <form class="stack" novalidate @onsubmit="Save" @onsubmit:preventDefault>
+        <p class="muted">Isi alamat website MedReminder yang sudah dihosting, misalnya <strong>medreminder.contoh.com</strong>. Untuk server di komputer sendiri, isi alamat IP beserta port, misalnya <strong>192.168.1.5:3000</strong> (HP dan komputer di Wi-Fi yang sama).</p>
+        <div>
+            <label for="srv">Alamat server</label>
+            <input id="srv" name="srv" inputmode="url" autocomplete="off" placeholder="medreminder.contoh.com" autofocus @bind="address" @bind:event="oninput" />
+            <span class="hint">Alamat tanpa http:// memakai https, kecuali alamat IP atau alamat dengan port.</span>
+        </div>
+        <div class="err" role="alert">@error</div>
+        <button class="btn btn-primary btn-lg w-100" type="submit" disabled="@busy">Simpan dan periksa</button>
+    </form>
+</Modal>
+
+@code {
+    [Parameter] public EventCallback OnClose { get; set; }
+    private string address = "";
+    private string? error;
+    private bool busy;
+
+    protected override void OnInitialized() =>
+        address = Api.Endpoint.BaseUri is null ? "" : Api.Endpoint.DisplayAddress;
+
+    private async Task Save()
+    {
+        error = null;
+        var uri = IApiEndpoint.Normalize(address);
+        if (uri is null) { error = "Isi alamat server."; return; }
+        busy = true;
+        try
+        {
+            var h = await Api.Health(uri);
+            if (!h.Ok) throw new ApiException(h.Error ?? "Server menjawab, tetapi database belum siap.");
+            Api.Endpoint.SetAddress(address);
+            Toasts.Show("Server tersambung");
+            await OnClose.InvokeAsync();
+        }
+        catch (ApiException e)
+        {
+            error = e.Offline ? "Server tidak dapat dihubungi di alamat ini. Periksa alamat, port, dan koneksi internet." : e.Message;
+            busy = false;
+        }
+    }
+}

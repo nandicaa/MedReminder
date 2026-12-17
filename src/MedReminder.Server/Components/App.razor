@@ -1,0 +1,38 @@
+@* Kerangka halaman website. Isi halaman (Routes) ada di MedReminder.UI dan berjalan di server (Blazor Server). *@
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Http
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b6fc2" />
+    <base href="/" />
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="@Assets["_content/MedReminder.UI/lib/bootstrap/bootstrap.min.css"]" />
+    <link rel="stylesheet" href="@Assets["_content/MedReminder.UI/css/app.css"]" />
+    <HeadOutlet @rendermode="Mode" />
+</head>
+<body>
+    <MedReminder.UI.Routes @rendermode="Mode" ClientIp="@ip" />
+    @* Muncul bila sambungan ke server terputus (mis. internet HP putus sebentar) *@
+    <div id="components-reconnect-modal" role="status" aria-live="polite">
+        <div class="mr-rc wait"><span class="spin" aria-hidden="true"></span>Sambungan ke server terputus. Menyambung kembali…</div>
+        <div class="mr-rc lost">Tidak tersambung ke server. <a href="" onclick="location.reload(); return false;">Muat ulang halaman</a></div>
+    </div>
+    <div id="blazor-error-ui" role="alert">
+        Terjadi kesalahan. <a href="" class="reload">Muat ulang halaman</a>
+    </div>
+    <script src="_framework/blazor.web.js"></script>
+</body>
+</html>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    // Tanpa prerender: halaman langsung interaktif, sehingga kamera dan penyimpanan lokal bisa dipakai sejak awal
+    private static readonly IComponentRenderMode Mode = new InteractiveServerRenderMode(prerender: false);
+
+    private string? ip => HttpContext?.Connection.RemoteIpAddress?.ToString();
+}

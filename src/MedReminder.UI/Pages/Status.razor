@@ -1,0 +1,59 @@
+@page "/status"
+@inject ApiClient Api
+@inject Mr Mr
+@inject NavigationManager Nav
+
+@* Pemeriksaan sistem untuk pemasang atau admin: server, database, model foto, kamera.
+   Tidak ditautkan dari halaman pasien atau pengawas. *@
+<PageTitle>Status sistem - MedReminder</PageTitle>
+<Topbar />
+<main>
+    <div class="status-page">
+        <div class="spread"><h1>Status sistem</h1><button class="btn btn-outline-secondary btn-sm" @onclick="Check">@Icon("refresh")Periksa lagi</button></div>
+        <p class="sub">Halaman ini untuk orang yang memasang MedReminder. Pasien dan pengawas tidak perlu membukanya.</p>
+        <ul class="checks">
+            @if (checks is null)
+            {
+                <li class="muted"><span class="spin"></span>Memeriksa…</li>
+            }
+            else
+            {
+                @foreach (var c in checks)
+                {
+                    <li><span class="s @(c.Ok ? "ok" : "no")">@Icon(c.Ok ? "check" : "x")</span><div><strong>@c.Title</strong><div class="small muted">@c.Text</div></div></li>
+                }
+            }
+        </ul>
+    </div>
+</main>
+
+@code {
+    private sealed record CheckItem(bool Ok, string Title, string Text);
+    private List<CheckItem>? checks;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Check();
+    }
+
+    private async Task Check()
+    {
+        checks = null;
+        StateHasChanged();
+        HealthResponse health;
+        try { health = await Api.Health(); }
+        catch (ApiException e) { health = new HealthResponse { Ok = false, Error = e.Message }; }
+        var models = await Mr.HeadOk("../vendor/models/blazeface.json") && await Mr.HeadOk("../vendor/tesseract/lang/ind.traineddata.gz");
+        var secure = await Mr.IsSecure();
+        var origin = Nav.BaseUri.TrimEnd('/');
+        checks =
+        [
+            new(true, "Server dan website", $"Berjalan di {origin}"),
+            new(health.Ok, "Database MySQL", health.Ok ? "Tabel sudah siap." : health.Error ?? "Database belum siap."),
+            new(models, "Model analisis foto", models ? "Model wajah, botol, dan pembaca label tersedia." : "Folder wwwroot/vendor di MedReminder.UI tidak lengkap. Salin ulang dari berkas zip."),
+            new(secure, "Kamera untuk swafoto", secure
+                ? "Bisa dipakai dari alamat ini."
+                : "Kamera di browser hanya bisa dipakai lewat http://localhost atau https. Pakai alamat https saat dihosting, atau aplikasi Android."),
+        ];
+    }
+}

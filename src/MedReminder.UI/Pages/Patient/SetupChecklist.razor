@@ -1,0 +1,63 @@
+@* Langkah awal untuk pasien baru *@
+@{
+    var S = P.S;
+    var st = S.Setup;
+    var items = new (bool Done, string Title, string Text, string Act, string Ic, EventCallback Go, bool Gesture)[]
+    {
+        (S.Meds.Count > 0, "Tambah obat pertama", "Tulis aturan minum seperti 3x1. Jam alarm dihitung otomatis.",
+            "Tambah obat", "plus", P.On(() => P.OpenMedForm(null)), false),
+        (st.Sound, "Aktifkan suara dan notifikasi", P.Native ? "Supaya alarm HP berbunyi walau aplikasi ditutup." : "Supaya alarm terdengar saat halaman ini terbuka.",
+            "Aktifkan", "volume", P.On(P.SetupSound), true),
+        (st.Camera, "Coba kamera", "Setiap dosis wajib dikonfirmasi dengan swafoto. Pastikan kamera bisa dipakai.",
+            "Coba kamera", "camera", P.On(() => P.OpenCamera(null)), false),
+        (S.Links.Count > 0, "Tautkan pengawas (opsional)", "Keluarga atau perawat bisa ikut memantau.",
+            "Tautkan", "link", P.On(() => P.SetTab("pengawas")), false),
+    };
+    var required = items.Take(3).All(i => i.Done);
+    var nextIdx = Array.FindIndex(items, i => !i.Done);
+    var doneCount = items.Count(i => i.Done);
+}
+@if (!(required && (items[3].Done || st.Dismissed)))
+{
+    <section class="card">
+        <div class="spread steps-head">
+            <h3>Langkah awal</h3>
+            @if (required) {<button class="btn btn-sm btn-link" @onclick="P.On(Dismiss)">Sembunyikan</button>}
+            else {<span class="small muted">@doneCount dari @items.Length selesai</span>}
+        </div>
+        <div class="steps-progress"><span style="width:@(doneCount * 100 / items.Length)%"></span></div>
+        <ol class="steps">
+            @for (var i = 0; i < items.Length; i++)
+            {
+                var it = items[i];
+                @* Hanya langkah berikutnya yang dibuka lengkap. Langkah lain cukup judulnya, tapi judulnya tetap bisa diketuk
+                   supaya urutannya tidak memaksa (mis. mencoba kamera sebelum menambah obat). *@
+                var open = !it.Done && i == nextIdx;
+                <li class="@(it.Done ? "done" : open ? "next" : "later")">
+                    <span class="n">@if (it.Done) {@Icon("check")} else {@(i + 1)}</span>
+                    @if (open)
+                    {
+                        <div>
+                            <div class="s-title">@it.Title</div>
+                            <div class="small muted">@it.Text</div>
+                            <div class="s-act"><button class="btn btn-sm btn-primary" data-mr-gesture="@(it.Gesture ? "notify" : null)" @onclick="it.Go">@Icon(it.Ic)@it.Act</button></div>
+                        </div>
+                    }
+                    else if (!it.Done)
+                    {
+                        <button class="s-title s-link" data-mr-gesture="@(it.Gesture ? "notify" : null)" @onclick="it.Go">@it.Title</button>
+                    }
+                    else
+                    {
+                        <div class="s-title">@it.Title</div>
+                    }
+                </li>
+            }
+        </ol>
+    </section>
+}
+
+@code {
+    [CascadingParameter] public PatientPage P { get; set; } = default!;
+    private Task Dismiss() => P.S.SaveSetup(s => s.Dismissed = true);
+}

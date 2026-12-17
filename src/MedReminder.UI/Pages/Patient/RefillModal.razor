@@ -1,0 +1,36 @@
+@* Isi ulang stok setelah membeli obat *@
+@inject PatientState S
+
+<Modal Title="@("Isi ulang " + Med.Name)" OnClose="OnClose">
+    <form class="stack" novalidate @onsubmit="Save" @onsubmit:preventDefault>
+        <p class="muted">Stok sekarang @Fmt.Q(Med.Stock) @Med.Unit.</p>
+        <div><label for="r-amt">Jumlah yang dibeli</label><input id="r-amt" name="amount" type="number" min="0.5" step="0.5" autofocus @bind="amount" @bind:event="oninput" /></div>
+        @{
+            var perDay = Med.QtyPerDose * Med.TimesPerDay;
+            var total = Math.Round(Med.Stock + (amount ?? 0), 2);
+        }
+        <div class="note">Stok menjadi <strong>@Fmt.Q(total)</strong>@if (perDay > 0) {<text>, cukup sekitar <strong>@Math.Floor(total / perDay) hari</strong></text>}.</div>
+        <div class="err" role="alert">@error</div>
+        <button class="btn btn-primary btn-lg w-100" type="submit" disabled="@busy">Tambah stok</button>
+    </form>
+</Modal>
+
+@code {
+    [Parameter, EditorRequired] public MedicationDto Med { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<MedicationDto> OnSaved { get; set; }
+
+    private decimal? amount;
+    private string? error;
+    private bool busy;
+
+    protected override void OnInitialized() => amount = Med.QtyPerDose * Med.TimesPerDay * 10;
+
+    private async Task Save()
+    {
+        error = null;
+        busy = true;
+        try { await OnSaved.InvokeAsync(await S.Refill(Med.Id, amount ?? 0)); }
+        catch (ApiException e) { error = e.Message; busy = false; }
+    }
+}
